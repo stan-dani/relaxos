@@ -4,13 +4,15 @@
 # (./.tools), so nothing is installed system-wide; delete that folder to remove it all.
 #
 #   1. Connect the Sticky with a USB-C cable.
-#   2. In Terminal:  bash setup-mac.sh
+#   2. In Terminal:  bash setup-mac.sh          (the full hardware test)
+#                or: bash setup-mac.sh screen   (the short screen check: orientation and grey)
 #   3. Follow the prompts on the Sticky's screen and in Terminal.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TOOLS="$HERE/.tools"
 SKETCH="$HERE/relaxos_hw_test"
+[ "${1:-}" = "screen" ] && SKETCH="$HERE/relaxos_screen_check"
 RESULTS="$HERE/results.txt"
 CLI_VERSION="1.3.1"
 FQBN="esp32:esp32:XIAO_ESP32S3:PSRAM=opi"   # Seeed's Sticky guide: board XIAO_ESP32S3, OPI PSRAM

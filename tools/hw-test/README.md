@@ -11,6 +11,12 @@ arduino-cli, the ESP32 board package and both libraries into `./.tools` (nothing
 about 1 GB), compiles, flashes, and saves the serial output to `results.txt`. Then follow step 4
 below and send `results.txt`.
 
+## Screen check (orientation and grey)
+
+`bash setup-mac.sh screen` flashes a short check that asks two questions on the Sticky's own
+screen: is the text upright, and do grey stripes survive a small fast update. Answer with the
+top button (yes) or the bottom button (no); the answers stay on the screen at the end.
+
 ## Steps (Arduino IDE)
 
 1. Arduino IDE with **esp32 by Espressif Systems** (Boards Manager). Follow Seeed's
