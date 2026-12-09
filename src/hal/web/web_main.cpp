@@ -81,6 +81,7 @@ using namespace relax;
 EXPORT(relax_init) void relax_init() {
     gSystem.begin(gDisplay, gFramebuffer, gScratch);
     registerApps(gSystem);
+    gSystem.setOnline(true);  // the simulator plays a connected Sticky
     // The simulator has no sensor: a fixed indoor reading, as in the design.
     indoor().valid = true;
     indoor().temperature = 22.1f;

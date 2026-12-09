@@ -1,4 +1,5 @@
 #include "system.h"
+#include "../gen/fonts.h"
 #include "dock.h"
 #include "status_pill.h"
 #include "../core/text.h"
@@ -81,6 +82,10 @@ void System::switchTo(int app) {
 
 void System::handle(const InputEvent& e) {
     lastAction_ = actionName(e.action);
+    if (notice_) {  // the notice takes all input; a tap or button 1 dismisses it
+        if (e.action == Action::Tap || e.action == Action::Select) clearNotice();
+        return;
+    }
     if (!appCount_) return;
 
     // Button 2: the dock, forward in a loop. The first press opens it on the next app.
@@ -129,8 +134,15 @@ void System::render() {
     if (!appCount_ || apps_[current_]->pillShowsTime()) text.num(now_.hour, 2).add(":").num(now_.minute, 2);
     else text.num((int)(battery_ * 100 + 0.5f)).add("%");
     Rect pill = StatusPill::bounds(kScreenW);
-    StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_);
-    if (dockOpen_) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
+    if (notice_) {
+        canvas_.clear(kPaper);
+        canvas_.text(F30_7, 28, 150, notice_, kInk);
+        canvas_.textWrapped(F22_6, 28, 210, kScreenW - 56, 34, noticeBody_, kInk, 14);
+        canvas_.fillRect(Rect(28, 700, kScreenW - 56, 2), kInk);
+        canvas_.text(F20_4, 28, 740, "Tap to use RelaxOS without Wi-Fi.", kInk);
+    }
+    StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
+    if (dockOpen_ && !notice_) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
 }
 
 bool System::step() {
@@ -139,6 +151,26 @@ bool System::step() {
     bool done = refresh_.commit(*display_, fb_);
     if (done && dockOpen_ && dockByButton_) dockShownPending_ = true;  // the refresh may have taken a second
     return done;
+}
+
+void System::setOnline(bool online) {
+    if (online == online_) return;
+    online_ = online;
+    refresh_.invalidate(StatusPill::bounds(kScreenW), online ? "online" : "offline");
+}
+
+void System::showNotice(const char* title, const char* body) {
+    notice_ = title;
+    noticeBody_ = body;
+    dockOpen_ = false;
+    refresh_.requestFull("notice");
+}
+
+void System::clearNotice() {
+    if (!notice_) return;
+    notice_ = nullptr;
+    noticeBody_ = nullptr;
+    refresh_.requestFull("notice closed");
 }
 
 }  // namespace relax

@@ -11,7 +11,8 @@ struct StatusPill {
     static constexpr int kRight = 28, kTop = 22;  // margins from the screen's top-right corner
 
     static Rect bounds(int screenW) { return Rect(screenW - kRight - kW, kTop, kW, kH); }
-    static void draw(Canvas& c, int x, int y, const char* text, float battery /* 0..1 */);
+    // `online` false crosses out the Wi-Fi fan.
+    static void draw(Canvas& c, int x, int y, const char* text, float battery /* 0..1 */, bool online = true);
 };
 
 }  // namespace relax

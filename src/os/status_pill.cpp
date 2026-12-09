@@ -4,7 +4,7 @@
 
 namespace relax {
 
-void StatusPill::draw(Canvas& c, int x, int y, const char* text, float battery) {
+void StatusPill::draw(Canvas& c, int x, int y, const char* text, float battery, bool online) {
     // Geometry from the design: rect at 1.75 inset, 108.5 x 30.5, radius 15.25.
     float rx = x + 1.75f, ry = y + 1.75f, rw = 108.5f, rh = 30.5f, rr = 15.25f;
     c.fillRoundRect(rx - 0.75f, ry - 0.75f, rw + 1.5f, rh + 1.5f, rr + 0.75f, kPaper);  // white backing over photos
@@ -15,7 +15,12 @@ void StatusPill::draw(Canvas& c, int x, int y, const char* text, float battery) 
     const int iconW = 18, gap = 8;
     int textW = Canvas::measure(F15_6, text);
     int groupX = x + (kW - (iconW + gap + textW)) / 2;
-    drawIcon(c, Icon::Wifi, (float)groupX, y + (kH - 15) / 2.0f - 0.5f, 18.0f, 3.0f, kInk);
+    float iy = y + (kH - 15) / 2.0f - 0.5f;
+    drawIcon(c, Icon::Wifi, (float)groupX, iy, 18.0f, 3.0f, kInk);
+    if (!online) {  // a slash with a white edge so it reads over the fan
+        c.line(groupX - 1.0f, iy - 2, groupX + 19.0f, iy + 17, 6, kPaper);
+        c.line(groupX - 1.0f, iy - 2, groupX + 19.0f, iy + 17, 2.5f, kInk);
+    }
     int baseline = y + kH / 2 + 5;
     c.text(F15_6, groupX + iconW + gap, baseline, text, kInk);
 }

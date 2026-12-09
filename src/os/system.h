@@ -21,6 +21,12 @@ public:
 
     void setTime(const Time& t);
     void setBattery(float level);  // 0..1
+    void setOnline(bool online);   // Wi-Fi connected: shown in the status pill
+    // A full-screen message over the apps (Wi-Fi setup, say). A tap or button 1 dismisses it.
+    // Both strings must stay valid while it is shown.
+    void showNotice(const char* title, const char* body);
+    void clearNotice();
+    bool noticeShown() const { return notice_ != nullptr; }
     void forceFull(const char* reason);
 
     // Raw input from the hardware layer. `ms` is a monotonic millisecond clock.
@@ -74,6 +80,9 @@ private:
     Time now_;
     bool hasTime_ = false;
     float battery_ = 0.82f;
+    bool online_ = false;
+    const char* notice_ = nullptr;
+    const char* noticeBody_ = nullptr;
     const char* lastAction_ = "none";
 };
 

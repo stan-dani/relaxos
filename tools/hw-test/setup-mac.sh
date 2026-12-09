@@ -63,14 +63,16 @@ else
     if [ -z "$INSTALLED" ]; then echo "Could not find an ESP32 3.x board package."; exit 1; fi
 fi
 
-# 3. Libraries: Seeed_GFX2 (display, from GitHub, as Seeed's guide says) and bb_captouch (touch)
+# 3. Libraries: Seeed_GFX2 (display, from GitHub, as Seeed's guide says), bb_captouch (touch),
+#    ArduinoJson (saved settings)
 LIBS="$TOOLS/user/libraries"
-if [ -d "$LIBS/bb_captouch" ] && [ -d "$LIBS/Seeed_GFX2" ]; then
+if [ -d "$LIBS/bb_captouch" ] && [ -d "$LIBS/Seeed_GFX2" ] && [ -d "$LIBS/ArduinoJson" ]; then
     say "3/5  Libraries already installed"
 else
     say "3/5  Installing libraries"
     [ -d "$LIBS/bb_captouch" ] || A lib install bb_captouch
     [ -d "$LIBS/Seeed_GFX2" ] || A lib install --git-url https://github.com/Seeed-Studio/Seeed_GFX2.git
+    [ -d "$LIBS/ArduinoJson" ] || A lib install ArduinoJson
 fi
 
 # RelaxOS patch for Seeed_GFX2: send the old image on partial refreshes (fixes thin streaks).

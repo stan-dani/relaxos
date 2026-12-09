@@ -6,7 +6,7 @@
 //   touch    GT911 via bb_captouch, 480x800 portrait with the y axis flipped
 //   buttons  from the top: GPIO 4 (button 1), 5 (button 2), 6 (button 3), active low
 //
-// Not yet: Wi-Fi time (phase 4; the clock starts at the build time), deep sleep (phase 5).
+// Wi-Fi, internet time and the settings page: net.cpp. Not yet: deep sleep (phase 5).
 #if defined(ARDUINO)
 #include <Arduino.h>
 #include <Seeed_GFX.h>
@@ -16,6 +16,7 @@
 #include "../../os/system.h"
 #include "../../apps/apps.h"
 #include "../../core/env.h"
+#include "net.h"
 
 namespace relax {
 namespace {
@@ -107,6 +108,8 @@ void initClock() {
     gBaseSeconds = atoi(time) * 3600 + atoi(time + 3) * 60 + atoi(time + 6);
 }
 Time now() {
+    Time internet;
+    if (net::localTime(internet)) return internet;  // once Wi-Fi has synced the clock
     uint32_t total = (uint32_t)gBaseSeconds + millis() / 1000;
     int days = (int)(total / 86400);
     int s = (int)(total % 86400);
@@ -304,6 +307,7 @@ void setup() {
     gSystem.begin(gDriver, fb, scratch);
     registerApps(gSystem);
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
+    net::begin(gSystem, gLog);
     gSystem.setTime(now());
     gSystem.step();  // first screen: full refresh
     gLog.println("[relaxos] ready");
@@ -314,6 +318,7 @@ void loop() {
     uint32_t ms = millis();
     pollButtons(ms);
     pollTouch(ms);
+    net::loop(gSystem);
     gSystem.tick(ms);
     if (ms - lastSecond >= 1000) { lastSecond = ms; gSystem.setTime(now()); }
     if (ms - lastBattery >= 60000) {

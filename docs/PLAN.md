@@ -150,9 +150,19 @@ simulator and on the Sticky.
 Done when: all six apps match the canvas designs on the device, with sample data.
 
 ### Phase 4 – Connectivity and data
-Includes the voice assistant: hold button 1 to record with the Sticky's microphone, the audio goes
-to a speech-to-text service, and the text is used by the open app (a note, a to-do item). The
-service and its key are set in a Settings page (the Sticky's web page first).
+Built in steps, each flashed and tried on the Sticky:
+- [x] 4.1 Wi-Fi setup: open network "RelaxOS-Setup" with a captive settings page; saved settings
+      (LittleFS); internet time with the chosen time zone; settings page at http://relaxos.local;
+      Wi-Fi state in the status pill; the setup network reopens if Wi-Fi fails for 30 s.
+- [ ] 4.2 Weather from Open-Meteo every 30–60 min, for the city set on the settings page.
+- [ ] 4.3 Notes, lists and photos added on the Sticky's web page and saved on the Sticky.
+- [ ] 4.4 Calendar from an ICS link every 15–30 min.
+- [ ] 4.5 Voice assistant: hold button 1 to record with the microphone; the audio goes to a
+      speech-to-text service and the text goes to the open app (a note, a to-do item). The
+      service and its key are set on the settings page.
+
+Done when: the Sticky runs a day on real data without a cable.
+
 ### Phase 5 – Power and polish
 ### Later
 Landscape layouts, runtime apps, OTA updates.
