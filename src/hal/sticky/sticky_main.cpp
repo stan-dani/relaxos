@@ -3,7 +3,7 @@
 // Wires the portable RelaxOS core to the hardware, using what the phase 0 test confirmed:
 //   display  Seeed_GFX2, SSD1677, rotation 1 = portrait with the buttons on the right edge
 //   refresh  partial (black and white) ~0.85-1.1 s, full black and white ~2.2 s
-//   touch    GT911 via bb_captouch, coordinates already in 480x800 portrait
+//   touch    GT911 via bb_captouch, 480x800 portrait with the y axis flipped
 //   buttons  from the top: GPIO 4 (button 1), 5 (button 2), 6 (button 3), active low
 //
 // Not yet: Wi-Fi time (phase 4; the clock starts at the build time), deep sleep (phase 5).
@@ -147,7 +147,9 @@ void pollTouch(uint32_t ms) {
     TOUCHINFO ti;
     if (gTouch.getSamples(&ti) && ti.count > 0) {
         gLastTouchSample = ms;
-        int x = ti.x[0], y = ti.y[0];
+        // The GT911's y axis runs bottom to top relative to the display at rotation 1 (found on the
+        // device: taps on the dock landed on the mirrored app), so flip it.
+        int x = ti.x[0], y = kScreenH - 1 - ti.y[0];
         if (x < 0) x = 0;
         if (x >= kScreenW) x = kScreenW - 1;
         if (y < 0) y = 0;
