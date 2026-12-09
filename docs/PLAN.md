@@ -81,7 +81,7 @@ The three buttons sit on the right edge near the top (phone position), numbered 
 | 2 | Dock: next app, in a loop (the first click opens the dock) | Same as click |
 | 3 | Open app: next item, in a loop, if the app needs it | Back (full screen to list) |
 
-A dock opened with button 2 closes by itself 3 s after the last move is shown on screen. The map is one table
+A dock opened with button 2 closes by itself 4 s after the last move is shown on screen. The map is one table
 in `src/os/input.cpp`.
 
 ## Phases

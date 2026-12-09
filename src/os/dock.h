@@ -1,27 +1,35 @@
 // The overlay dock: drawn over the left edge of the current app, never resizing it.
-// Opens with a swipe in from the left edge or a long press on UP.
+// Opens with a swipe in from the left edge or with button 2.
 #pragma once
 #include "app.h"
 
 namespace relax {
 
 struct Dock {
-    static constexpr int kW = 92;        // panel width
+    // Sized for a thumb: the panel is ~235 px per inch, so a 126 x 110 px cell is about 14 x 12 mm.
+    static constexpr int kW = 150;       // panel width
     static constexpr int kShadow = 8;    // dither strip beside it
-    static constexpr int kCell = 64, kGap = 10;
+    static constexpr int kCellW = 126, kCellH = 110, kGap = 8;
+    static constexpr int kIcon = 56;
 
     // The strip a show/hide touches (panel + shadow), for a partial refresh.
     static Rect region() { return Rect(0, 0, kW + kShadow, kScreenH); }
     static Rect cell(int i, int count) {
-        int total = count * kCell + (count - 1) * kGap;
+        int total = count * kCellH + (count - 1) * kGap;
         int y0 = (kScreenH - total) / 2;
-        return Rect((kW - 3 - kCell) / 2, y0 + i * (kCell + kGap), kCell, kCell);
+        return Rect((kW - 3 - kCellW) / 2, y0 + i * (kCellH + kGap), kCellW, kCellH);
     }
-    // Index of the cell at (x, y), or -1.
+    // The app whose row is nearest to (x, y): anywhere on the dock panel counts, gaps included,
+    // so a thumb never misses. -1 when the touch is outside the panel.
     static int hit(int x, int y, int count) {
-        for (int i = 0; i < count; i++)
-            if (cell(i, count).contains(x, y)) return i;
-        return -1;
+        if (x < 0 || x >= kW + kShadow || count <= 0) return -1;
+        int best = 0, bestDist = 1 << 30;
+        for (int i = 0; i < count; i++) {
+            Rect r = cell(i, count);
+            int cy = r.y + r.h / 2, d = y > cy ? y - cy : cy - y;
+            if (d < bestDist) { bestDist = d; best = i; }
+        }
+        return best;
     }
     // `current` = the open app (filled), `focus` = where the buttons point (outlined), -1 for none.
     static void draw(Canvas& c, App* const* apps, int count, int current, int focus);

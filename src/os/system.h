@@ -13,7 +13,7 @@ public:
     // A dock opened or moved with button 2 closes by itself after this long without another press,
     // counted from when the panel has finished showing the change (a refresh takes ~1 s);
     // until then button 1 selects in the dock.
-    static constexpr uint32_t kDockButtonWindowMs = 3000;
+    static constexpr uint32_t kDockButtonWindowMs = 4000;
 
     // `framebuffer` and `scratch` each hold kScreenW * kScreenH bytes (PSRAM on the device).
     void begin(DisplayDriver& display, uint8_t* framebuffer, uint8_t* scratch);
