@@ -3,6 +3,7 @@
 // refresh event with e-ink timing, flashing and ghosting.
 #include "../../os/system.h"
 #include "../../apps/apps.h"
+#include "../../core/env.h"
 
 extern "C" {
 void* memset(void* d, int c, unsigned long n) {
@@ -80,12 +81,23 @@ using namespace relax;
 EXPORT(relax_init) void relax_init() {
     gSystem.begin(gDisplay, gFramebuffer, gScratch);
     registerApps(gSystem);
+    // The simulator has no sensor: a fixed indoor reading, as in the design.
+    indoor().valid = true;
+    indoor().temperature = 22.1f;
+    indoor().humidity = 41;
 }
 
 EXPORT(relax_set_time) void relax_set_time(int h, int m, int s, int weekday, int day, int month, int year) {
     Time t;
     t.hour = h; t.minute = m; t.second = s; t.weekday = weekday; t.day = day; t.month = month; t.year = year;
     gSystem.setTime(t);
+}
+
+EXPORT(relax_set_indoor) void relax_set_indoor(int tenthsC, int humidity, int minuteOfDay) {
+    indoor().valid = true;
+    indoor().temperature = tenthsC / 10.0f;
+    indoor().humidity = (float)humidity;
+    indoor().updatedAt = minuteOfDay;
 }
 
 EXPORT(relax_set_battery) void relax_set_battery(int percent) { gSystem.setBattery(percent / 100.0f); }

@@ -47,6 +47,8 @@ public:
     void line(float x0, float y0, float x1, float y1, float width, uint8_t c);
     void arc(float cx, float cy, float r, float fromDeg, float toDeg, float width, uint8_t c);  // 0° = right, 90° = down
     void ring(float cx, float cy, float r, float width, uint8_t c);
+    // Filled polygon (even-odd), points as x0, y0, x1, y1, ... (at most 64 points).
+    void fillPolygon(const float* xy, int points, uint8_t c);
 
     // A stroke that runs along a rounded rectangle's outline, starting after the top-left corner and
     // going clockwise (the SVG path order), for `fraction` (0..1) of the way round.
@@ -59,6 +61,9 @@ public:
     // Text in fonts smaller than this is drawn as a solid bar of the same width ("greeking").
     // Used for thumbnails: shrunk small text becomes a mesh of single pixels that the panel streaks.
     void setGreekBelow(int px) { greekBelow_ = px; }
+    // Text broken into lines at spaces to fit `width`; returns the number of lines drawn.
+    int textWrapped(const Font& f, int x, int baseline, int width, int lineHeight, const char* utf8, uint8_t c,
+                    int maxLines = 20);
     static int measure(const Font& f, const char* utf8, float tracking = 0);
 
 private:

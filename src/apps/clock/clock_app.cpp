@@ -7,7 +7,7 @@
 namespace relax {
 
 namespace {
-const char* kNames[] = {"Classic", "Analog", "Words"};
+const char* kNames[] = {"Classic", "Analog", "Words", "Pixel"};
 const char* kWeekday3[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
 const char* kMonth3[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
 const char* kHours[] = {"twelve", "one", "two", "three", "four", "five", "six",
@@ -89,6 +89,36 @@ void drawWords(Canvas& c, const Time& t) {
     for (int i = 0; i < n; i++, y += lineH) c.text(F78_7, 36, y + 62, lines[i], kInk, -0.03f * 78);
     c.text(F22_4, 36, y + 8 + F22_4.ascent, part, kDim);
 }
+// Pixel face: 5 x 7 block digits, the clock's own pixel style. Blocks are 14 px with 2 px gaps,
+// so nothing is a single pixel. 4 digits + colon = 432 px.
+constexpr int kCell = 16, kBlock = 14, kPixTop = 290;
+const uint8_t kDigits[10][7] = {
+    {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}, {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E},
+    {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F}, {0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E},
+    {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02}, {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E},
+    {0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E}, {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08},
+    {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E}, {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C},
+};
+void pixelDigit(Canvas& c, int x, int y, int d) {
+    for (int r = 0; r < 7; r++)
+        for (int col = 0; col < 5; col++)
+            if (kDigits[d][r] & (0x10 >> col)) c.fillRect(Rect(x + col * kCell, y + r * kCell, kBlock, kBlock), kInk);
+}
+void drawPixel(Canvas& c, const Time& t) {
+    int x = 24;
+    pixelDigit(c, x, kPixTop, t.hour / 10); x += 5 * kCell + kCell;
+    pixelDigit(c, x, kPixTop, t.hour % 10); x += 5 * kCell;
+    c.fillRect(Rect(x + kCell, kPixTop + 2 * kCell, kBlock, kBlock), kInk);
+    c.fillRect(Rect(x + kCell, kPixTop + 4 * kCell, kBlock, kBlock), kInk);
+    x += 3 * kCell;
+    pixelDigit(c, x, kPixTop, t.minute / 10); x += 5 * kCell + kCell;
+    pixelDigit(c, x, kPixTop, t.minute % 10);
+    TextBuf<16> d;
+    d.add(kWeekday3[t.weekday % 7]).add(" ").num(t.day, 2).add(" ").add(kMonth3[(t.month + 11) % 12]);
+    float tracking = 0.3f * 18;
+    int w = Canvas::measure(F18_6, d.c_str(), tracking);
+    c.text(F18_6, (kScreenW - w) / 2, kPixTop + 7 * kCell + 56, d.c_str(), kInk, tracking);
+}
 }  // namespace
 
 const char* ClockApp::itemName(int i) const { return kNames[i]; }
@@ -96,12 +126,14 @@ const char* ClockApp::itemName(int i) const { return kNames[i]; }
 void ClockApp::drawItem(Canvas& c, int i, const Time& t) const {
     if (i == 0) ClassicFace::draw(c, t);
     else if (i == 1) drawAnalog(c, t);
-    else drawWords(c, t);
+    else if (i == 2) drawWords(c, t);
+    else drawPixel(c, t);
 }
 
 Rect ClockApp::itemMinuteRegion(int i) const {
     if (i == 0) return ClassicFace::minuteRegion();
     if (i == 1) return Rect((kScreenW - kDial) / 2 - 8, kDialTop - 8, kDial + 16, kDial + 16);
+    if (i == 3) return Rect(16, kPixTop - 8, kScreenW - 32, 7 * kCell + 16);
     return Rect(0, 0, kScreenW, 760);  // the words reflow
 }
 

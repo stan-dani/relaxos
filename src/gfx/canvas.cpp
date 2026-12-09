@@ -167,4 +167,65 @@ int Canvas::text(const Font& f, int x, int baseline, const char* s, uint8_t c, f
     return (int)(pen + 0.5f) - x;
 }
 
+
+void Canvas::fillPolygon(const float* xy, int n, uint8_t c) {
+    if (n < 3 || n > 64) return;
+    float minY = xy[1], maxY = xy[1];
+    for (int i = 1; i < n; i++) {
+        if (xy[i * 2 + 1] < minY) minY = xy[i * 2 + 1];
+        if (xy[i * 2 + 1] > maxY) maxY = xy[i * 2 + 1];
+    }
+    int y0 = (int)ffloor(minY), y1 = (int)fceil(maxY);
+    if (y0 < clip_.y) y0 = clip_.y;
+    if (y1 > clip_.bottom()) y1 = clip_.bottom();
+    float xs[64];
+    for (int y = y0; y < y1; y++) {
+        float sy = y + 0.5f;
+        int k = 0;
+        for (int i = 0; i < n; i++) {
+            float ax = xy[i * 2], ay = xy[i * 2 + 1];
+            float bx = xy[((i + 1) % n) * 2], by = xy[((i + 1) % n) * 2 + 1];
+            if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) xs[k++] = ax + (sy - ay) * (bx - ax) / (by - ay);
+        }
+        for (int i = 1; i < k; i++)  // insertion sort, k is small
+            for (int j = i; j > 0 && xs[j - 1] > xs[j]; j--) { float t = xs[j]; xs[j] = xs[j - 1]; xs[j - 1] = t; }
+        for (int i = 0; i + 1 < k; i += 2) {
+            int xa = (int)(xs[i] + 0.5f), xb = (int)(xs[i + 1] + 0.5f);
+            if (xb > xa) fillRect(Rect(xa, y, xb - xa, 1), c);
+        }
+    }
+}
+
+int Canvas::textWrapped(const Font& f, int x, int baseline, int width, int lineHeight, const char* s, uint8_t c,
+                        int maxLines) {
+    char line[200], cand[200];
+    int lineLen = 0, lines = 0;
+    line[0] = 0;
+    const char* p = s;
+    while (*p && lines < maxLines) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        const char* w = p;
+        while (*p && *p != ' ') p++;
+        int wl = (int)(p - w);
+        int cl = 0;
+        for (int i = 0; i < lineLen; i++) cand[cl++] = line[i];
+        if (lineLen && cl < 198) cand[cl++] = ' ';
+        for (int i = 0; i < wl && cl < 199; i++) cand[cl++] = w[i];
+        cand[cl] = 0;
+        if (lineLen == 0 || measure(f, cand) <= width) {
+            for (int i = 0; i <= cl; i++) line[i] = cand[i];
+            lineLen = cl;
+        } else {
+            text(f, x, baseline + lines * lineHeight, line, c);
+            lines++;
+            lineLen = 0;
+            for (int i = 0; i < wl && lineLen < 199; i++) line[lineLen++] = w[i];
+            line[lineLen] = 0;
+        }
+    }
+    if (lineLen && lines < maxLines) { text(f, x, baseline + lines * lineHeight, line, c); lines++; }
+    return lines;
+}
+
 }  // namespace relax

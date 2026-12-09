@@ -11,11 +11,15 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT_DIR = os.path.join(ROOT, 'assets', 'fonts')
 WEIGHTS = {4: 'Inter-Regular.otf', 5: 'Inter-Medium.otf', 6: 'Inter-SemiBold.otf', 7: 'Inter-Bold.otf'}
-TEXT = ''.join(chr(c) for c in range(32, 127)) + '°·×–’…'
+TEXT = ''.join(chr(c) for c in range(32, 127)) + '°·×–’…' + 'áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ'
 
 # (C++ name, pixel size, weight, characters)
 FONTS = [
     ('F13_4', 13, 4, TEXT),               # card meta
+    ('F13_6', 13, 6, TEXT),               # captions (upper case, tracked)
+    ('F20_4', 20, 4, TEXT),               # body text
+    ('F22_6', 22, 6, TEXT),               # row titles, times
+    ('F30_7', 30, 7, TEXT),               # sub-headings (Cloudy, Comfortable)
     ('F15_4', 15, 4, TEXT),               # list subtitle
     ('F15_6', 15, 6, TEXT),               # status pill
     ('F16_4', 16, 4, TEXT),               # small body text
@@ -28,6 +32,7 @@ FONTS = [
     ('F34_7', 34, 7, TEXT),               # list title
     ('F38_7', 38, 7, TEXT),               # design title
     ('F78_7', 78, 7, 'abcdefghijklmnopqrstuvwxyz ’-'),  # Words face
+    ('F110_7', 110, 7, '0123456789°-.'),  # Weather: big temperature
     ('F148_7', 148, 7, '0123456789:'),    # Classic face: time
 ]
 

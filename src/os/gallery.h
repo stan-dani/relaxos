@@ -32,6 +32,8 @@ protected:
     // Designs that show the time get redrawn every minute, only inside this region (full view).
     virtual bool itemShowsTime(int i) const { (void)i; return false; }
     virtual Rect itemMinuteRegion(int i) const { (void)i; return Rect(0, 0, kScreenW, kScreenH); }
+    // Input in the full view that paging and back did not use (a tap on a to-do item, say).
+    virtual bool onFullEvent(Context& ctx, const InputEvent& e) { (void)ctx; (void)e; return false; }
 
     bool full_ = false;
     int index_ = 0;  // the design shown full screen

@@ -15,6 +15,7 @@
 #include <string.h>
 #include "../../os/system.h"
 #include "../../apps/apps.h"
+#include "../../core/env.h"
 
 namespace relax {
 namespace {
@@ -24,6 +25,7 @@ constexpr int kButtonPins[3] = {4, 5, 6};  // Button::One, Two, Three (top to bo
 constexpr int PIN_TOUCH_POWER = 42, PIN_TOUCH_RST = 41, PIN_TOUCH_INT = 21, PIN_TOUCH_SDA = 3, PIN_TOUCH_SCL = 2;
 constexpr int PIN_SENSOR_SDA = 1, PIN_SENSOR_SCL = 0;  // battery gauge, clock, sensors
 constexpr uint8_t kBatteryGauge = 0x55;                // BQ27220
+constexpr uint8_t kClimateSensor = 0x44;               // SHT40 temperature and humidity
 constexpr int SERIAL_RX = 44, SERIAL_TX = 43;          // the USB serial port (CH343P)
 
 Seeed_GFX gDisplay(Seeed_Product::reTerminal_Sticky);
@@ -127,6 +129,33 @@ int readBatteryPercent() {
     int lo = Wire1.read(), hi = Wire1.read();
     int pct = lo | hi << 8;
     return pct >= 0 && pct <= 100 ? pct : -1;
+}
+
+// ---- Indoor climate: SHT40, high-precision single shot (command 0xFD, 6 bytes back) ----
+bool readClimate(float& tempC, float& humidity) {
+    Wire1.beginTransmission(kClimateSensor);
+    Wire1.write(0xFD);
+    if (Wire1.endTransmission() != 0) return false;
+    delay(10);
+    if (Wire1.requestFrom((int)kClimateSensor, 6) != 6) return false;
+    uint8_t b[6];
+    for (int i = 0; i < 6; i++) b[i] = Wire1.read();
+    uint16_t rawT = b[0] << 8 | b[1], rawH = b[3] << 8 | b[4];
+    tempC = -45.0f + 175.0f * rawT / 65535.0f;
+    humidity = -6.0f + 125.0f * rawH / 65535.0f;
+    if (humidity < 0) humidity = 0;
+    if (humidity > 100) humidity = 100;
+    return true;
+}
+void updateClimate() {
+    float t, h;
+    if (!readClimate(t, h)) return;
+    Time n = now();
+    Indoor& in = indoor();
+    in.valid = true;
+    in.temperature = t;
+    in.humidity = h;
+    in.updatedAt = n.hour * 60 + n.minute;
 }
 
 constexpr uint32_t kDebounceMs = 30;
@@ -263,13 +292,15 @@ void setup() {
     Wire1.begin(PIN_SENSOR_SDA, PIN_SENSOR_SCL, 100000);
     int battery = readBatteryPercent();
     gLog.printf("[relaxos] battery: %d%%\n", battery);
+    initClock();
+    updateClimate();
+    gLog.printf("[relaxos] indoor: %s %.1f C %.0f%%\n", indoor().valid ? "ok" : "NOT FOUND", indoor().temperature, indoor().humidity);
 
     // 384 KB each, in PSRAM: the framebuffer and a scratch buffer for gallery thumbnails.
     uint8_t* fb = (uint8_t*)ps_malloc(kScreenW * kScreenH);
     uint8_t* scratch = (uint8_t*)ps_malloc(kScreenW * kScreenH);
     if (!fb || !scratch) { gLog.println("[relaxos] no PSRAM: enable OPI PSRAM"); return; }
 
-    initClock();
     gSystem.begin(gDriver, fb, scratch);
     registerApps(gSystem);
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
@@ -287,6 +318,7 @@ void loop() {
     if (ms - lastSecond >= 1000) { lastSecond = ms; gSystem.setTime(now()); }
     if (ms - lastBattery >= 60000) {
         lastBattery = ms;
+        updateClimate();  // every minute, with the battery
         int battery = readBatteryPercent();
         if (battery >= 0) gSystem.setBattery(battery / 100.0f);
     }

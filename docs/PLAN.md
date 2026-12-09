@@ -138,6 +138,17 @@ Done when: every app and design can be reached by touch alone and by buttons alo
 simulator and on the Sticky.
 
 ### Phase 3 – The six apps with local data
+- [x] Clock: four faces (Classic, Analog, Words, Pixel); the minute tick redraws only the time.
+- [x] Photos: four sample pictures drawn from solid shapes (no dithering: the panel streaks on it).
+- [x] Notes: three sample notes, large text, voice-note chip.
+- [x] To-do: three lists; tap an item (or button 1 for the next open one) to tick it.
+- [x] Calendar: Today (with NEXT), Week, Month, Upcoming, from sample events around the real date.
+- [x] Weather: Now, Hourly, 5 days from a sample forecast; Indoor from the Sticky's SHT40 sensor.
+- [ ] Data from files on flash (LittleFS) instead of built-in samples: comes with phase 4, where the
+      Sticky's web page writes them; ticks are kept in memory until then.
+
+Done when: all six apps match the canvas designs on the device, with sample data.
+
 ### Phase 4 – Connectivity and data
 Includes the voice assistant: hold button 1 to record with the Sticky's microphone, the audio goes
 to a speech-to-text service, and the text is used by the open app (a note, a to-do item). The

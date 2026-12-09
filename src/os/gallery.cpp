@@ -50,7 +50,7 @@ bool GalleryApp::onEvent(Context& ctx, const InputEvent& e) {
             full_ = false;
             ctx.invalidate(kScreen, "back to the list");
             return true;
-        default: return false;
+        default: return onFullEvent(ctx, e);
     }
 }
 
