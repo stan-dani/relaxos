@@ -112,7 +112,10 @@ and button press is logged.
 - [x] `RefreshManager`: merges dirty rectangles, aligns to 8 px, counts ghosting, forces a full
       refresh when due.
 - [x] Sticky implementation of `DisplayDriver` (Seeed_GFX2, rotation 1, black and white).
-- [x] Black-and-white UI: greys drawn as dot patterns, solid text, 1-bit thumbnails.
+- [x] Black-and-white UI: solid text, 1-bit thumbnails.
+- [x] Panel rule found on the device: no single-pixel patterns or meshes (dither, dotted lines,
+      shrunk small text). The SSD1677 streaks along them. Thumbnails draw small text as bars.
+- [x] Seeed_GFX2 patch: partial refreshes now send the displayed frame as the old image.
 
 Done when: the Clock "Classic" face and the status pill look the same in the browser simulator and
 on the Sticky, and the stats panel shows the minute tick as one small partial refresh.
