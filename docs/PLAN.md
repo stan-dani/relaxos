@@ -26,7 +26,7 @@ Not in v1: runtime-loaded apps, landscape layouts, writing notes on the device.
 ## Hardware
 
 ESP32-S3R8 (8 MB PSRAM), 3.97" 800×480 touch e-paper, Wi-Fi 2.4 GHz, Bluetooth 5.0, 750 mAh,
-temperature/humidity sensor, accelerometer, three buttons (top right in phone position), microphone.
+temperature/humidity sensor, accelerometer, three buttons (on the right edge, near the top, in phone position), microphone.
 
 To confirm in phase 0: display controller and its partial-refresh modes, touch controller and its
 wake interrupt, the three buttons' GPIOs and which can wake from deep sleep, flash size.
@@ -71,7 +71,7 @@ and button press is logged.
 
 ### Phase 1 – Core and simulator
 - [x] `DisplayDriver` interface; browser simulator implementation (WebAssembly).
-- [x] Simulator page: device frame, mouse = touch, three top buttons (keys 1–3) = hardware buttons.
+- [x] Simulator page: device frame, mouse = touch, three right-edge buttons (keys 1–3) = hardware buttons.
 - [x] E-ink effects: refresh delay per mode, full-refresh flash, ghosting that builds up.
 - [x] Refresh stats panel: reason, mode, area, share of screen, ghosting level.
 - [x] Renderer: rects, rounded rects, lines, circles, bitmap-font text.

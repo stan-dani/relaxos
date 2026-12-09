@@ -17,17 +17,17 @@
   .sub { margin: 0 0 18px; color: var(--dim); font-size: 14px; }
 
   /* Device */
-  .device { position: relative; margin-top: 22px; padding: 20px; background: #dedcd6; border-radius: 30px;
+  .device { position: relative; margin-right: 22px; padding: 20px; background: #dedcd6; border-radius: 30px;
             box-shadow: inset 0 0 0 2px #cfccc4; }
   .screen-wrap { position: relative; width: min(400px, calc((100vh - 120px) * 0.6), calc(100vw - 80px)); aspect-ratio: 480 / 800; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; image-rendering: pixelated; }
   #screen { touch-action: none; cursor: crosshair; }
   #regions { pointer-events: none; }
-  .hw-buttons { position: absolute; top: -10px; right: 44px; display: flex; gap: 10px; }
-  .hw-button { width: 40px; height: 12px; border: none; padding: 0; border-radius: 6px 6px 0 0;
-               background: #bdb9b0; cursor: pointer; position: relative; top: 0; }
-  .hw-button.down { background: #8f8a80; top: 2px; }
-  .hw-button span { position: absolute; top: -18px; left: 0; right: 0; font-size: 11px; color: var(--dim); }
+  .hw-buttons { position: absolute; right: -10px; top: 56px; display: flex; flex-direction: column; gap: 10px; }
+  .hw-button { width: 12px; height: 40px; border: none; padding: 0; border-radius: 0 6px 6px 0;
+               background: #bdb9b0; cursor: pointer; position: relative; left: 0; }
+  .hw-button.down { background: #8f8a80; left: -2px; }
+  .hw-button span { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--dim); }
   .device-label { margin-top: 12px; text-align: center; font-size: 13px; color: var(--dim); }
 
   /* Panel */
@@ -270,7 +270,7 @@ function updateStats() {
   $('limitBar').style.width = (partials / limit * 100) + '%';
 }
 
-// Input: mouse/touch on the screen and the three top buttons go straight to the core.
+// Input: mouse/touch on the screen and the three buttons (right edge, near the top) go straight to the core.
 // Buttons send their number (1-3) in the x field.
 const KIND = { touchDown: 1, touchMove: 2, touchUp: 3, buttonDown: 4, buttonUp: 5 };
 let pointerDown = false, downAt = null;
