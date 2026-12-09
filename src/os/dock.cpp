@@ -5,10 +5,9 @@ namespace relax {
 void Dock::draw(Canvas& c, App* const* apps, int count, int current, int focus) {
     c.fillRect(Rect(0, 0, kW, kScreenH), kPaper);
     c.fillRect(Rect(kW - 3, 0, 3, kScreenH), kInk);
-    // Dither shadow: a 50% checkerboard, which a black-and-white partial refresh shows exactly.
-    for (int y = 0; y < kScreenH; y++)
-        for (int x = kW; x < kW + kShadow; x++)
-            c.plot(x, y, ((x / 2 + y / 2) & 1) ? kInk : kPaper);
+    // No dithered shadow: single-pixel patterns streak on the Sticky's panel. The strip beside the
+    // border stays white, which also gives the edge a clean margin.
+    c.fillRect(Rect(kW, 0, kShadow, kScreenH), kPaper);
     for (int i = 0; i < count; i++) {
         Rect r = cell(i, count);
         bool on = i == current;

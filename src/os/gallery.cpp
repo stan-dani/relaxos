@@ -85,13 +85,13 @@ void GalleryApp::drawList(Canvas& c, Context& ctx) {
     }
 }
 
-// Draw the design full size into the scratch buffer, then shrink it 0.3x with an ordered 4x4 dither
-// to black and white, so the thumbnail survives the panel's fast black-and-white refresh.
+// Draw the design full size into the scratch buffer, then shrink it 0.3x to black and white with a
+// plain threshold. No dither and no dotted border: isolated single pixels made the Sticky's panel
+// show thin vertical streaks above and below the thumbnails (phase 1 test on the device).
 void GalleryApp::drawThumbnail(Canvas& c, Context& ctx, int i, const Rect& box) {
     Canvas& s = ctx.scratch();
     s.clear(kPaper);
     drawItem(s, i, ctx.time());
-    static const uint8_t bayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     for (int ty = 0; ty < box.h; ty++)
         for (int tx = 0; tx < box.w; tx++) {
             int sx0 = tx * kScreenW / box.w, sx1 = (tx + 1) * kScreenW / box.w;
@@ -100,10 +100,8 @@ void GalleryApp::drawThumbnail(Canvas& c, Context& ctx, int i, const Rect& box) 
             for (int y = sy0; y < sy1; y++)
                 for (int x = sx0; x < sx1; x++) { sum += s.get(x, y); n++; }
             int avg = n ? sum / n : 255;
-            int threshold = bayer[(ty & 3) * 4 + (tx & 3)] * 16 + 8;
-            c.plot(box.x + tx, box.y + ty, avg < threshold ? kInk : kPaper);
+            c.plot(box.x + tx, box.y + ty, avg < 170 ? kInk : kPaper);
         }
-    c.strokeRoundRect(box.x - 0.5f, box.y - 0.5f, box.w + 1.0f, box.h + 1.0f, 10, 1.5f, kSoft);
 }
 
 }  // namespace relax
