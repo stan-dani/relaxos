@@ -190,6 +190,39 @@ void pollTouch(uint32_t ms) {
     }
 }
 
+// Diagnostic (type d + Enter in the serial monitor): compares the RelaxOS framebuffer with what
+// Seeed_GFX2 holds, and prints the lower half of the framebuffer as run lengths, so a stray mark can
+// be traced to the core (in the framebuffer) or to the copy into the display library.
+void dumpScreen() {
+    const uint8_t* fb = gSystem.framebuffer();
+    int mismatches = 0;
+    gLog.println("=== RELAXOS DUMP ===");
+    for (int y = 0; y < kScreenH; y++)
+        for (int x = 0; x < kScreenW; x++) {
+            bool fbBlack = fb[y * kScreenW + x] < 128;
+            bool gfxBlack = gDisplay.readPixel(x, y) == TFT_BLACK;
+            if (fbBlack != gfxBlack) {
+                if (mismatches < 100) gLog.printf("mismatch %d,%d fb=%d gfx=%d\n", x, y, fbBlack, gfxBlack);
+                mismatches++;
+            }
+        }
+    gLog.printf("mismatches: %d\n", mismatches);
+    for (int y = 380; y < kScreenH; y++) {  // rows: run lengths, starting with white
+        gLog.printf("r%d:", y);
+        bool black = false;
+        int run = 0;
+        for (int x = 0; x < kScreenW; x++) {
+            bool b = fb[y * kScreenW + x] < 128;
+            if (b == black) { run++; continue; }
+            gLog.printf("%d,", run);
+            black = b;
+            run = 1;
+        }
+        gLog.printf("%d\n", run);
+    }
+    gLog.println("=== END DUMP ===");
+}
+
 }  // namespace
 }  // namespace relax
 
@@ -247,6 +280,7 @@ void loop() {
         if (battery >= 0) gSystem.setBattery(battery / 100.0f);
     }
     gSystem.step();  // draws and refreshes only when something changed
+    while (gLog.available()) if (gLog.read() == 'd') dumpScreen();
     delay(10);
 }
 #endif
