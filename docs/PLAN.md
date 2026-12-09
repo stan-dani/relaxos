@@ -89,8 +89,10 @@ in `src/os/input.cpp`.
 ### Phase 0 – Hardware bring-up
 
 Results (`tools/hw-test`, 9 Dec 2026): controller SSD1677. Partial refresh 0.84 s for 112×34 px,
-1.07 s for the whole screen; full black-and-white 2.16 s; full grey 2.72 s. A partial refresh
-anywhere removes grey everywhere on screen. Touch: GT911, coordinates already in 480×800 portrait.
+1.07 s for the whole screen; full black-and-white 2.16 s; full grey 2.72 s. Rotation 1 is upright
+(buttons on the right). A partial refresh after a grey refresh scrambles the whole screen, so after
+any grey refresh the next refresh must be a full one. The UI is therefore black and white (greys as
+dot patterns); real grey only for a full-screen photo or an idle screen. Touch: GT911, coordinates already in 480×800 portrait.
 Buttons: all three work, click and hold.
 
 - [ ] Build and flash Seeed's display example; identify display controller, touch controller,
