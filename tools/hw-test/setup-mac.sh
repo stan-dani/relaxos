@@ -40,10 +40,16 @@ library:
 EOF
 A() { "$CLI" --config-file "$CONF" "$@"; }
 
-# 2. ESP32 board package (about 1 GB the first time; later runs skip it)
-say "2/5  Installing the ESP32 board package (first time: several minutes)"
+# 2. ESP32 board package, 3.x: Seeed_GFX2 does not build on 4.x yet (ESP-IDF 6 changed the LCD API).
+#    Tries the newest 3.x first. About 1 GB the first time; later runs skip it.
+say "2/5  Installing the ESP32 board package 3.x (first time: several minutes)"
 A core update-index
-A core install esp32:esp32
+INSTALLED=""
+for V in 3.3.6 3.3.5 3.3.4 3.3.3 3.3.2 3.3.1 3.3.0 3.2.1 3.2.0; do
+    if A core install "esp32:esp32@$V" >/dev/null 2>&1; then INSTALLED="$V"; break; fi
+done
+if [ -z "$INSTALLED" ]; then echo "Could not install an ESP32 3.x board package."; exit 1; fi
+echo "ESP32 board package $INSTALLED"
 
 # 3. Libraries: Seeed_GFX2 (display, from GitHub, as Seeed's guide says) and bb_captouch (touch)
 say "3/5  Installing libraries"
