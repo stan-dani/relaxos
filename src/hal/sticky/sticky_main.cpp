@@ -55,12 +55,27 @@ bool gTouching = false;
 int gTouchX = 0, gTouchY = 0;
 bool gButtonDown[3] = {false, false, false};
 uint32_t gButtonChangedAt[3] = {0, 0, 0};
-// A refresh blocks for ~1 s; a click that starts and ends inside it would be missed by polling,
-// so each button also latches presses in an interrupt.
-volatile bool gButtonLatched[3] = {false, false, false};
-void IRAM_ATTR onButton0() { gButtonLatched[0] = true; }
-void IRAM_ATTR onButton1() { gButtonLatched[1] = true; }
-void IRAM_ATTR onButton2() { gButtonLatched[2] = true; }
+
+// Buttons are read by interrupt: every edge goes into a small queue with its time, so presses made
+// while the panel is refreshing (~1 s, blocking) are not lost. Three quick clicks on button 2 move
+// the dock three apps, shown in one refresh.
+struct ButtonEdge { uint8_t button; bool down; uint32_t ms; };
+constexpr int kEdgeQueue = 64;
+volatile ButtonEdge gEdges[kEdgeQueue];
+volatile uint32_t gEdgeHead = 0;  // written by the interrupts
+uint32_t gEdgeTail = 0;           // read by loop()
+void IRAM_ATTR pushEdge(uint8_t b) {
+    uint32_t h = gEdgeHead;
+    if (h - gEdgeTail >= kEdgeQueue) return;  // full: drop
+    volatile ButtonEdge& e = gEdges[h % kEdgeQueue];
+    e.button = b;
+    e.down = digitalRead(kButtonPins[b]) == LOW;
+    e.ms = millis();
+    gEdgeHead = h + 1;
+}
+void IRAM_ATTR onButton0() { pushEdge(0); }
+void IRAM_ATTR onButton1() { pushEdge(1); }
+void IRAM_ATTR onButton2() { pushEdge(2); }
 
 // ---- Time: starts at the build moment, then counts with millis() (Wi-Fi time comes in phase 4) ----
 int gBaseSeconds = 0;  // seconds since midnight at build time
@@ -114,25 +129,32 @@ int readBatteryPercent() {
     return pct >= 0 && pct <= 100 ? pct : -1;
 }
 
+constexpr uint32_t kDebounceMs = 30;
+
+void applyButton(int i, bool down, uint32_t ms) {
+    gButtonDown[i] = down;
+    gButtonChangedAt[i] = ms;
+    if (down) gSystem.buttonDown((Button)i, ms);
+    else gSystem.buttonUp((Button)i, ms);
+    gLog.printf("[input] button %d %s -> %s\n", i + 1, down ? "down" : "up", gSystem.lastAction());
+}
+
 void pollButtons(uint32_t ms) {
+    // Edges in the order they happened, with their own times; bounces inside kDebounceMs are ignored.
+    while (gEdgeTail != gEdgeHead) {
+        ButtonEdge e;
+        e.button = gEdges[gEdgeTail % kEdgeQueue].button;
+        e.down = gEdges[gEdgeTail % kEdgeQueue].down;
+        e.ms = gEdges[gEdgeTail % kEdgeQueue].ms;
+        gEdgeTail++;
+        int i = e.button;
+        if (e.down == gButtonDown[i] || e.ms - gButtonChangedAt[i] < kDebounceMs) continue;
+        applyButton(i, e.down, e.ms);
+    }
+    // If the last bounce was ignored, settle on the level the pin shows now.
     for (int i = 0; i < 3; i++) {
         bool down = digitalRead(kButtonPins[i]) == LOW;
-        bool latched = gButtonLatched[i];
-        gButtonLatched[i] = false;
-        if (latched && !down && !gButtonDown[i]) {
-            // Pressed and released while the panel was refreshing: deliver it as a click now.
-            gSystem.buttonDown((Button)i, ms);
-            gSystem.buttonUp((Button)i, ms + 50);
-            gButtonChangedAt[i] = ms;
-            gLog.printf("[input] button %d click (during refresh) -> %s\n", i + 1, gSystem.lastAction());
-            continue;
-        }
-        if (down == gButtonDown[i] || ms - gButtonChangedAt[i] < 25) continue;  // 25 ms debounce
-        gButtonDown[i] = down;
-        gButtonChangedAt[i] = ms;
-        if (down) gSystem.buttonDown((Button)i, ms);
-        else gSystem.buttonUp((Button)i, ms);
-        gLog.printf("[input] button %d %s -> %s\n", i + 1, down ? "down" : "up", gSystem.lastAction());
+        if (down != gButtonDown[i] && ms - gButtonChangedAt[i] >= kDebounceMs) applyButton(i, down, ms);
     }
 }
 
@@ -178,9 +200,9 @@ void setup() {
     pinMode(PIN_POWER_HOLD, OUTPUT); digitalWrite(PIN_POWER_HOLD, HIGH);
     pinMode(PIN_POWER_LOCK, OUTPUT); digitalWrite(PIN_POWER_LOCK, HIGH);
     for (int pin : kButtonPins) pinMode(pin, INPUT_PULLUP);
-    attachInterrupt(digitalPinToInterrupt(kButtonPins[0]), onButton0, FALLING);
-    attachInterrupt(digitalPinToInterrupt(kButtonPins[1]), onButton1, FALLING);
-    attachInterrupt(digitalPinToInterrupt(kButtonPins[2]), onButton2, FALLING);
+    attachInterrupt(digitalPinToInterrupt(kButtonPins[0]), onButton0, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(kButtonPins[1]), onButton1, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(kButtonPins[2]), onButton2, CHANGE);
     gLog.println("\n[relaxos] starting");
 
     if (!gDisplay.begin()) {
