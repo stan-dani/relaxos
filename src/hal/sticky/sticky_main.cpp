@@ -223,6 +223,17 @@ void dumpScreen() {
     gLog.println("=== END DUMP ===");
 }
 
+// Deep clean (type c + Enter in the serial monitor): full refreshes to black and white, three
+// times, to shake loose ink particles that leave marks a normal refresh does not clear.
+void deepClean() {
+    gLog.println("[relaxos] deep clean: 6 full refreshes");
+    for (int i = 0; i < 6; i++) {
+        gDisplay.fillScreen(i % 2 ? TFT_WHITE : TFT_BLACK);
+        gDisplay.refresh();
+    }
+    gSystem.forceFull("after deep clean");
+}
+
 }  // namespace
 }  // namespace relax
 
@@ -280,7 +291,11 @@ void loop() {
         if (battery >= 0) gSystem.setBattery(battery / 100.0f);
     }
     gSystem.step();  // draws and refreshes only when something changed
-    while (gLog.available()) if (gLog.read() == 'd') dumpScreen();
+    while (gLog.available()) {
+        int ch = gLog.read();
+        if (ch == 'd') dumpScreen();
+        if (ch == 'c') deepClean();
+    }
     delay(10);
 }
 #endif
