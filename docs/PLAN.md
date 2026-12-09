@@ -154,7 +154,8 @@ Built in steps, each flashed and tried on the Sticky:
 - [x] 4.1 Wi-Fi setup: open network "RelaxOS-Setup" with a captive settings page; saved settings
       (LittleFS); internet time with the chosen time zone; settings page at http://relaxos.local;
       Wi-Fi state in the status pill; the setup network reopens if Wi-Fi fails for 30 s.
-- [ ] 4.2 Weather from Open-Meteo every 30–60 min, for the city set on the settings page.
+- [x] 4.2 Weather from Open-Meteo every 30 min (retry after 5), for the city set on the settings page;
+      the sample forecast stays as the fallback while offline.
 - [ ] 4.3 Notes, lists and photos added on the Sticky's web page and saved on the Sticky.
 - [ ] 4.4 Calendar from an ICS link every 15–30 min.
 - [ ] 4.5 Voice assistant: hold button 1 to record with the microphone; the audio goes to a

@@ -159,6 +159,15 @@ void System::setOnline(bool online) {
     refresh_.invalidate(StatusPill::bounds(kScreenW), online ? "online" : "offline");
 }
 
+void System::appDataChanged(const char* appName) {
+    if (!appCount_ || notice_) return;
+    const char* a = apps_[current_]->name();
+    int i = 0;
+    while (a[i] && a[i] == appName[i]) i++;
+    if (a[i] || appName[i]) return;
+    refresh_.invalidate(Rect(0, 0, kScreenW, kScreenH), "new data");
+}
+
 void System::showNotice(const char* title, const char* body) {
     notice_ = title;
     noticeBody_ = body;

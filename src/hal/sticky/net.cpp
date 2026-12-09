@@ -2,6 +2,7 @@
 #include "net.h"
 #include <ArduinoJson.h>
 #include <DNSServer.h>
+#include <HTTPClient.h>
 #include <ESPmDNS.h>
 #include <LittleFS.h>
 #include <WebServer.h>
@@ -9,6 +10,7 @@
 #include <time.h>
 #include "settings_page.h"
 #include "../../core/env.h"
+#include "../../core/date.h"
 
 namespace relax {
 namespace net {
@@ -27,6 +29,68 @@ uint32_t gJoinStarted = 0;
 bool gRestartAt = false;
 uint32_t gRestartMs = 0;
 String gNoticeBody;
+uint32_t gNextWeather = 0;  // millis() of the next forecast fetch; 0 = none planned
+constexpr uint32_t kWeatherEveryMs = 30UL * 60 * 1000, kWeatherRetryMs = 5UL * 60 * 1000;
+
+// Open-Meteo: free, no key. Current conditions, the next 9 hours and 5 days, in local time.
+bool fetchWeather() {
+    String url = "http://api.open-meteo.com/v1/forecast?latitude=" + String(gSettings.latitude, 4) +
+                 "&longitude=" + String(gSettings.longitude, 4) +
+                 "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m"
+                 "&hourly=temperature_2m,weather_code,precipitation_probability"
+                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                 "&timezone=auto&forecast_days=5&forecast_hours=9";
+    HTTPClient http;
+    http.setTimeout(8000);
+    if (!http.begin(url)) return false;
+    int code = http.GET();
+    if (code != 200) {
+        if (gLog) gLog->printf("[net] weather: HTTP %d\n", code);
+        http.end();
+        return false;
+    }
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, http.getStream());
+    http.end();
+    if (err) {
+        if (gLog) gLog->printf("[net] weather: bad reply (%s)\n", err.c_str());
+        return false;
+    }
+    Forecast f;
+    snprintf(f.city, sizeof f.city, "%s", gSettings.city.c_str());
+    JsonObject cur = doc["current"];
+    f.temperature = cur["temperature_2m"] | 0.0f;
+    f.feelsLike = cur["apparent_temperature"] | 0.0f;
+    f.windKmh = cur["wind_speed_10m"] | 0.0f;
+    f.code = cur["weather_code"] | 3;
+    JsonObject hourly = doc["hourly"];
+    for (int k = 0; k < 8; k++) {  // entry 0 is the current hour; show the 8 after it
+        const char* t = hourly["time"][k + 1] | "0000-00-00T00:00";
+        f.hours[k].hour = atoi(t + 11);
+        f.hours[k].temperature = (int)lroundf(hourly["temperature_2m"][k + 1] | 0.0f);
+        f.hours[k].code = hourly["weather_code"][k + 1] | 3;
+        f.hours[k].rainChance = hourly["precipitation_probability"][k + 1] | 0;
+    }
+    JsonObject daily = doc["daily"];
+    for (int k = 0; k < 5; k++) {
+        const char* d = daily["time"][k] | "2026-01-01";
+        int y = atoi(d), m = atoi(d + 5), day = atoi(d + 8);
+        f.days[k].weekday = weekdayOf(day, m, y);
+        f.days[k].high = (int)lroundf(daily["temperature_2m_max"][k] | 0.0f);
+        f.days[k].low = (int)lroundf(daily["temperature_2m_min"][k] | 0.0f);
+        f.days[k].code = daily["weather_code"][k] | 3;
+        f.days[k].rainChance = daily["precipitation_probability_max"][k] | 0;
+    }
+    f.high = f.days[0].high;
+    f.low = f.days[0].low;
+    f.rainChance = f.days[0].rainChance;
+    Time now;
+    if (localTime(now)) f.updatedAt = now.hour * 60 + now.minute;
+    f.valid = true;
+    forecast() = f;
+    if (gLog) gLog->printf("[net] weather: %s %.1f C, code %d\n", f.city, f.temperature, f.code);
+    return true;
+}
 
 void loadSettings() {
     if (!gFsOk || !LittleFS.exists(kSettingsFile)) return;
@@ -127,6 +191,7 @@ void handleSave() {
     }
     gSettings.calendarUrl = gServer.arg("ics");
     bool ok = saveSettings();
+    gNextWeather = millis() + 1000;  // the city may have changed
     String msg = ok ? (wifiChanged ? "Saved. The Sticky restarts and joins the Wi-Fi network. "
                                      "Then open <b>http://relaxos.local</b> to come back here."
                                    : "Saved.")
@@ -237,6 +302,12 @@ void loop(System& system) {
             if (gLog) gLog->printf("[net] settings page: http://%s/ (and http://relaxos.local/)\n", WiFi.localIP().toString().c_str());
             stopSetupNetwork(system);
         }
+    }
+    if (gConnected && !gNextWeather) gNextWeather = millis() + 3000;  // soon after joining
+    if (gConnected && gNextWeather && (int32_t)(millis() - gNextWeather) > 0) {
+        bool ok = fetchWeather();
+        gNextWeather = millis() + (ok ? kWeatherEveryMs : kWeatherRetryMs);
+        if (ok) system.appDataChanged("Weather");
     }
     if (!gConnected && !gApOn && gSettings.ssid.length() && millis() - gJoinStarted > kJoinTimeoutMs)
         startSetupNetwork(system);

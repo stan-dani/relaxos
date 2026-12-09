@@ -16,6 +16,23 @@ inline char* netAddress() {
     return value;
 }
 
+// Weather forecast, filled in by the platform from Open-Meteo (phase 4). Codes are WMO weather codes.
+struct Forecast {
+    bool valid = false;
+    char city[32] = {0};
+    float temperature = 0, feelsLike = 0, windKmh = 0;
+    int code = 3;                      // current WMO weather code
+    int high = 0, low = 0, rainChance = 0;
+    struct Hour { int hour, temperature, code, rainChance; } hours[8] = {};
+    struct Day { int weekday, low, high, code, rainChance; } days[5] = {};
+    long updatedAt = -1;               // minutes since midnight of the fetch
+};
+
+inline Forecast& forecast() {
+    static Forecast value;
+    return value;
+}
+
 inline Indoor& indoor() {
     static Indoor value;
     return value;

@@ -22,6 +22,8 @@ public:
     void setTime(const Time& t);
     void setBattery(float level);  // 0..1
     void setOnline(bool online);   // Wi-Fi connected: shown in the status pill
+    // New data for the app called `appName` (a fresh forecast, say): redraw it if it is on screen.
+    void appDataChanged(const char* appName);
     // A full-screen message over the apps (Wi-Fi setup, say). A tap or button 1 dismisses it.
     // Both strings must stay valid while it is shown.
     void showNotice(const char* title, const char* body);
