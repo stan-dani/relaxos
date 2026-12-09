@@ -73,6 +73,13 @@ else
     [ -d "$LIBS/Seeed_GFX2" ] || A lib install --git-url https://github.com/Seeed-Studio/Seeed_GFX2.git
 fi
 
+# RelaxOS patch for Seeed_GFX2: send the old image on partial refreshes (fixes thin streaks).
+GFX_FILE="$LIBS/Seeed_GFX2/src/panel/Panel_EPaper.cpp"
+if ! grep -q "RelaxOS patch" "$GFX_FILE"; then
+    echo "Patching Seeed_GFX2 (partial refresh old image)"
+    patch -p1 -d "$LIBS/Seeed_GFX2" < "$HERE/seeed_gfx2-partial-old-image.patch" || { echo "The Seeed_GFX2 patch did not apply."; exit 1; }
+fi
+
 # 4. Build
 say "4/5  Compiling the test sketch"
 A compile --fqbn "$FQBN" "$SKETCH"
