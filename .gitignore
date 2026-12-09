@@ -1,0 +1,5 @@
+build/
+dist/
+.pio/
+src/gen/
+__pycache__/

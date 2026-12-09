@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RelaxOS simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #141414; --dim: #6b6b6b; --line: #dcdcdc; --paper: #ffffff; --bg: #f3f3f1;
+          --fast: #c2410c; --quality: #1d4ed8; --full: #15803d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 Inter, system-ui, sans-serif; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; align-items: flex-start; padding: 28px 20px 40px; }
+  h1 { margin: 0 0 2px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .sub { margin: 0 0 18px; color: var(--dim); font-size: 14px; }
+
+  /* Device */
+  .device { position: relative; padding: 20px; background: #dedcd6; border-radius: 30px;
+            box-shadow: inset 0 0 0 2px #cfccc4; }
+  .screen-wrap { position: relative; width: min(400px, calc((100vh - 120px) * 0.6), calc(100vw - 80px)); aspect-ratio: 480 / 800; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; image-rendering: pixelated; }
+  #screen { touch-action: none; cursor: crosshair; }
+  #regions { pointer-events: none; }
+  .side-button { position: absolute; right: -10px; top: 92px; width: 12px; height: 64px; border: none; padding: 0;
+                 border-radius: 0 6px 6px 0; background: #bdb9b0; cursor: pointer; }
+  .side-button:active, .side-button.down { background: #8f8a80; right: -8px; }
+  .device-label { margin-top: 12px; text-align: center; font-size: 13px; color: var(--dim); }
+
+  /* Panel */
+  .panel { width: min(420px, 100%); }
+  .card { background: var(--paper); border: 1.5px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: var(--dim); text-transform: uppercase; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .stat b { display: block; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .stat span { font-size: 13px; color: var(--dim); }
+  .meter { margin-top: 14px; }
+  .meter-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-bottom: 6px; }
+  .bar { height: 10px; border-radius: 5px; background: #ecebe8; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 5px; transition: width .3s; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+  .controls button { font: 600 14px Inter, system-ui, sans-serif; color: var(--ink); background: var(--paper);
+                     border: 1.5px solid var(--ink); border-radius: 12px; padding: 8px 12px; min-height: 40px; cursor: pointer; }
+  .controls button:hover { background: #f1f1ef; }
+  .controls label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+  .controls input[type=range] { width: 120px; }
+  .log { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; }
+  .log li { display: grid; grid-template-columns: 64px 64px 1fr; gap: 8px; align-items: baseline; padding: 8px 0; border-top: 1px solid #efefed; font-size: 13.5px; }
+  .log li:first-child { border-top: none; }
+  .log .t { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .chip { font-size: 12px; font-weight: 700; border-radius: 8px; padding: 2px 7px; color: #fff; text-align: center; }
+  .chip.fast { background: var(--fast); } .chip.quality { background: var(--quality); } .chip.full { background: var(--full); }
+  .log .what small { display: block; color: var(--dim); font-size: 12.5px; }
+  .empty { color: var(--dim); font-size: 14px; }
+  .input-line { font-size: 14px; }
+  .input-line small { display: block; color: var(--dim); font-size: 12.5px; margin-top: 4px; }
+  .keys { font-size: 13px; color: var(--dim); margin-top: 10px; }
+  kbd { font: 600 12px Inter, system-ui, sans-serif; border: 1.5px solid var(--line); border-bottom-width: 2.5px; border-radius: 6px; padding: 1px 6px; color: var(--ink); background: #fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="device">
+      <div class="screen-wrap">
+        <canvas id="screen" width="480" height="800" aria-label="RelaxOS screen. Drag to swipe, click to tap."></canvas>
+        <canvas id="regions" width="480" height="800" aria-hidden="true"></canvas>
+      </div>
+      <button class="side-button" id="sideButton" aria-label="Side button (Space)"></button>
+    </div>
+    <div class="device-label">reTerminal Sticky · 480 × 800 · phase 1</div>
+  </div>
+
+  <div class="panel">
+    <h1>RelaxOS simulator</h1>
+    <p class="sub">The real C++ core, compiled to WebAssembly. Each refresh plays back with e-ink timing.</p>
+
+    <section class="card">
+      <h2>Refreshes</h2>
+      <div class="stats">
+        <div class="stat"><b id="sPartials">0</b><span>partials since full</span></div>
+        <div class="stat"><b id="sPartialTotal">0</b><span>partial in total</span></div>
+        <div class="stat"><b id="sFull">0</b><span>full in total</span></div>
+      </div>
+      <div class="meter">
+        <div class="meter-row"><span>Ghosting (RefreshManager estimate)</span><span id="sGhost">0% of budget</span></div>
+        <div class="bar"><i id="ghostBar"></i></div>
+      </div>
+      <div class="meter">
+        <div class="meter-row"><span>Partials until a forced full</span><span id="sLimit">0 of 20</span></div>
+        <div class="bar"><i id="limitBar"></i></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Controls</h2>
+      <div class="controls">
+        <button id="plusMinute">+1 minute</button>
+        <button id="liveTime">Live time</button>
+        <button id="forceFull">Full refresh</button>
+        <label><input type="checkbox" id="showRegions" checked> Show refresh regions</label>
+        <label><input type="checkbox" id="einkTiming" checked> E-ink timing</label>
+        <label>Battery <input type="range" id="battery" min="0" max="100" value="82"> <span id="batteryVal">82%</span></label>
+      </div>
+      <div class="keys"><kbd>Space</kbd> side button · <kbd>M</kbd> +1 minute · <kbd>F</kbd> full refresh</div>
+    </section>
+
+    <section class="card">
+      <h2>Input</h2>
+      <div class="input-line" id="inputLine">Nothing yet. Click or drag on the screen, or press the side button.
+        <small>Phase 1 records input only; gestures and navigation arrive in phase 2.</small></div>
+    </section>
+
+    <section class="card">
+      <h2>Refresh log</h2>
+      <ul class="log" id="log"><li class="empty">Starting…</li></ul>
+    </section>
+  </div>
+</div>
+
+<script>
+const WASM_BASE64 = '__RELAXOS_WASM_BASE64__';
+const MODES = ['fast', 'quality', 'full'];
+const DURATION = { fast: 120, quality: 320, full: 680 };   // ms; typical for small e-paper panels
+const INK = [24, 24, 26], PAPER = [238, 236, 230];         // how the four grey levels look on the panel
+
+const $ = (id) => document.getElementById(id);
+const screen = $('screen'), sctx = screen.getContext('2d');
+const regions = $('regions'), rctx = regions.getContext('2d');
+const W = 480, H = 800;
+
+let x, mem8;
+const panel = new Uint8ClampedArray(W * H).fill(255);  // what the e-paper shows (grey levels)
+const ghost = new Float32Array(W * H);                 // leftover darkness from partial updates, 0..0.45
+const queue = [];
+let busy = false;
+let minuteOffset = 0;
+let partialTotal = 0, fullTotal = 0;
+const logItems = [];
+
+function cstr(p) { const m = new Uint8Array(x.memory.buffer); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
+
+async function boot() {
+  const bytes = Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0));
+  const { instance } = await WebAssembly.instantiate(bytes, { env: { js_sin: Math.sin, js_cos: Math.cos } });
+  x = instance.exports;
+  x.__wasm_call_ctors();
+  x.relax_init();
+  pushTime();
+  pump();
+  paint();
+  setInterval(() => { pushTime(); pump(); }, 250);
+}
+
+function now() { return new Date(Date.now() + minuteOffset * 60000); }
+function pushTime() {
+  const d = now();
+  x.relax_set_time(d.getHours(), d.getMinutes(), d.getSeconds(), d.getDay(), d.getDate(), d.getMonth() + 1, d.getFullYear());
+}
+
+// Let the core draw and commit, then copy each refresh's pixels right away (the framebuffer will
+// change before the panel animation reaches them) and queue them for playback.
+function pump() {
+  const n = x.relax_step();
+  if (!n) return;
+  const ev = new Int32Array(x.memory.buffer, x.relax_events(), n * 8);
+  const fb = new Uint8Array(x.memory.buffer, x.relax_framebuffer(), W * H);
+  for (let i = 0; i < n; i++) {
+    const [ex, ey, ew, eh, mode, reasonPtr] = ev.subarray(i * 8, i * 8 + 8);
+    const pixels = new Uint8Array(ew * eh);
+    for (let row = 0; row < eh; row++) pixels.set(fb.subarray((ey + row) * W + ex, (ey + row) * W + ex + ew), row * ew);
+    const e = { x: ex, y: ey, w: ew, h: eh, mode: MODES[mode], reason: cstr(reasonPtr), pixels, at: now() };
+    queue.push(e);
+    if (e.mode === 'full') fullTotal++; else partialTotal++;
+    addLog(e);
+  }
+  x.relax_events_clear();
+  updateStats();
+  if (!busy) playNext();
+}
+
+function playNext() {
+  const e = queue.shift();
+  if (!e) { busy = false; return; }
+  busy = true;
+  const timing = $('einkTiming').checked;
+  if ($('showRegions').checked) flashRegion(e);
+  if (e.mode === 'full' && timing) {
+    // A full refresh drives every pixel through black and white before the new image.
+    const steps = [() => fillRegion(e, 'invert'), () => fillRegion(e, 0), () => fillRegion(e, 255), () => apply(e)];
+    steps.forEach((fn, i) => setTimeout(() => { fn(); paint(); if (i === steps.length - 1) playNext(); }, i * DURATION.full / 4));
+  } else {
+    setTimeout(() => { apply(e); paint(); playNext(); }, timing ? DURATION[e.mode] : 0);
+  }
+}
+
+function fillRegion(e, how) {
+  for (let r = 0; r < e.h; r++) for (let c = 0; c < e.w; c++) {
+    const i = (e.y + r) * W + e.x + c;
+    panel[i] = how === 'invert' ? 255 - panel[i] : how;
+    ghost[i] = 0;
+  }
+}
+
+// Partial updates leave a trace where pixels went from dark to light; fast (1-bit) updates more so.
+function apply(e) {
+  const full = e.mode === 'full', fast = e.mode === 'fast';
+  for (let r = 0; r < e.h; r++) for (let c = 0; c < e.w; c++) {
+    const i = (e.y + r) * W + e.x + c;
+    let v = e.pixels[r * e.w + c];
+    if (fast) v = v >= 128 ? 255 : 0;  // fast mode is 1-bit: greys collapse to black or white
+    if (full) ghost[i] = 0;
+    else if (v > panel[i]) ghost[i] = Math.min(0.45, ghost[i] + (fast ? 0.14 : 0.06) * (v - panel[i]) / 255);
+    panel[i] = v;
+  }
+}
+
+function paint() {
+  const img = sctx.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) {
+    const t = (panel[i] / 255) * (1 - ghost[i]);
+    img.data[i * 4] = INK[0] + (PAPER[0] - INK[0]) * t;
+    img.data[i * 4 + 1] = INK[1] + (PAPER[1] - INK[1]) * t;
+    img.data[i * 4 + 2] = INK[2] + (PAPER[2] - INK[2]) * t;
+    img.data[i * 4 + 3] = 255;
+  }
+  sctx.putImageData(img, 0, 0);
+}
+
+const MODE_COLOR = { fast: '#c2410c', quality: '#1d4ed8', full: '#15803d' };
+function flashRegion(e) {
+  rctx.clearRect(0, 0, W, H);
+  rctx.strokeStyle = MODE_COLOR[e.mode];
+  rctx.lineWidth = 3;
+  rctx.setLineDash([8, 5]);
+  rctx.strokeRect(e.x + 1.5, e.y + 1.5, e.w - 3, e.h - 3);
+  clearTimeout(flashRegion.t);
+  flashRegion.t = setTimeout(() => rctx.clearRect(0, 0, W, H), 1100);
+}
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function addLog(e) {
+  logItems.unshift(e);
+  logItems.length = Math.min(logItems.length, 40);
+  $('log').innerHTML = logItems.map((it) => {
+    const pct = (it.w * it.h / (W * H) * 100).toFixed(1);
+    const t = `${pad(it.at.getHours())}:${pad(it.at.getMinutes())}:${pad(it.at.getSeconds())}`;
+    return `<li><span class="t">${t}</span><span class="chip ${it.mode}">${it.mode}</span>` +
+           `<span class="what">${escapeHtml(it.reason)}<small>${it.w} × ${it.h} px at ${it.x}, ${it.y} · ${pct}% of screen</small></span></li>`;
+  }).join('');
+}
+function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function updateStats() {
+  const ghostPct = Math.min(100, x.relax_ghost_permille() / 10);
+  const partials = x.relax_partials_since_full(), limit = x.relax_partial_limit();
+  $('sPartials').textContent = partials;
+  $('sPartialTotal').textContent = partialTotal;
+  $('sFull').textContent = fullTotal;
+  $('sGhost').textContent = `${ghostPct.toFixed(1)}% of budget`;
+  $('ghostBar').style.width = ghostPct + '%';
+  $('sLimit').textContent = `${partials} of ${limit}`;
+  $('limitBar').style.width = (partials / limit * 100) + '%';
+}
+
+// Input: mouse/touch on the screen and the side button go straight to the core.
+const KIND = { touchDown: 1, touchMove: 2, touchUp: 3, buttonDown: 4, buttonUp: 5 };
+let pointerDown = false, downAt = null;
+function toScreen(ev) {
+  const r = screen.getBoundingClientRect();
+  return [Math.round((ev.clientX - r.left) / r.width * W), Math.round((ev.clientY - r.top) / r.height * H)];
+}
+function sendInput(kind, px, py, text) {
+  if (!x) return;
+  x.relax_input(KIND[kind], px, py);
+  $('inputLine').innerHTML = `${text}<small>Phase 1 records input only; gestures and navigation arrive in phase 2.</small>`;
+  pump();
+}
+screen.addEventListener('pointerdown', (ev) => {
+  pointerDown = true; screen.setPointerCapture(ev.pointerId);
+  const [px, py] = toScreen(ev); downAt = [px, py];
+  sendInput('touchDown', px, py, `Touch down at ${px}, ${py}`);
+});
+screen.addEventListener('pointermove', (ev) => {
+  if (!pointerDown) return;
+  const [px, py] = toScreen(ev);
+  x && x.relax_input(KIND.touchMove, px, py);
+});
+screen.addEventListener('pointerup', (ev) => {
+  if (!pointerDown) return;
+  pointerDown = false;
+  const [px, py] = toScreen(ev);
+  const dx = px - downAt[0], dy = py - downAt[1];
+  const moved = Math.hypot(dx, dy) > 12;
+  sendInput('touchUp', px, py, moved ? `Drag from ${downAt[0]}, ${downAt[1]} to ${px}, ${py} (${dx > 0 ? '+' : ''}${dx}, ${dy > 0 ? '+' : ''}${dy})` : `Tap at ${px}, ${py}`);
+});
+
+let buttonDownAt = 0;
+function buttonDown() {
+  if (buttonDownAt) return;
+  buttonDownAt = performance.now();
+  $('sideButton').classList.add('down');
+  sendInput('buttonDown', 0, 0, 'Side button pressed');
+}
+function buttonUp() {
+  if (!buttonDownAt) return;
+  const held = Math.round(performance.now() - buttonDownAt);
+  buttonDownAt = 0;
+  $('sideButton').classList.remove('down');
+  sendInput('buttonUp', 0, 0, `Side button released after ${held} ms`);
+}
+$('sideButton').addEventListener('pointerdown', buttonDown);
+window.addEventListener('pointerup', buttonUp);
+
+// Controls
+$('plusMinute').onclick = () => { minuteOffset++; pushTime(); pump(); };
+$('liveTime').onclick = () => { minuteOffset = 0; pushTime(); pump(); };
+$('forceFull').onclick = () => { x.relax_force_full(); pump(); };
+$('battery').oninput = (ev) => { $('batteryVal').textContent = ev.target.value + '%'; x.relax_set_battery(+ev.target.value); pump(); };
+window.addEventListener('keydown', (ev) => {
+  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'BUTTON') return;
+  if (ev.code === 'Space') { ev.preventDefault(); buttonDown(); }
+  else if (ev.key === 'm' || ev.key === 'M') $('plusMinute').click();
+  else if (ev.key === 'f' || ev.key === 'F') $('forceFull').click();
+});
+window.addEventListener('keyup', (ev) => { if (ev.code === 'Space') buttonUp(); });
+
+boot().catch((err) => { $('log').innerHTML = `<li class="empty">Could not start the simulator: ${escapeHtml(String(err))}</li>`; });
+</script>
+</body>
+</html>

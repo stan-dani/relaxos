@@ -1,0 +1,109 @@
+// Browser simulator entry point. Built with clang for wasm32 (see build-web.sh), no libc.
+// The page (web/simulator.html) calls these exports, reads the framebuffer, and plays back each
+// refresh event with e-ink timing, flashing and ghosting.
+#include "../../os/system.h"
+
+extern "C" {
+void* memset(void* d, int c, unsigned long n) {
+    unsigned char* p = (unsigned char*)d;
+    while (n--) *p++ = (unsigned char)c;
+    return d;
+}
+void* memcpy(void* d, const void* s, unsigned long n) {
+    unsigned char* a = (unsigned char*)d;
+    const unsigned char* b = (const unsigned char*)s;
+    while (n--) *a++ = *b++;
+    return d;
+}
+void* memmove(void* d, const void* s, unsigned long n) {
+    unsigned char* a = (unsigned char*)d;
+    const unsigned char* b = (const unsigned char*)s;
+    if (a < b) while (n--) *a++ = *b++;
+    else { a += n; b += n; while (n--) *--a = *--b; }
+    return d;
+}
+void __cxa_pure_virtual() {}
+}
+
+namespace relax {
+namespace {
+
+// One refresh as the page sees it: 8 int32 fields, laid out for direct reading from JS.
+struct WebEvent {
+    int32_t x, y, w, h;
+    int32_t mode;          // 0 fast, 1 quality, 2 full
+    const char* reason;    // NUL-terminated, in wasm memory
+    int32_t ghostPermille; // RefreshManager ghost estimate after this refresh, ‰ of the budget
+    int32_t partialsSinceFull;
+};
+
+constexpr int kMaxEvents = 64;
+WebEvent gEvents[kMaxEvents];
+int gEventCount = 0;
+
+class WebDisplay : public DisplayDriver {
+public:
+    int width() const override { return kScreenW; }
+    int height() const override { return kScreenH; }
+    void flush(const uint8_t*, const Rect& r, RefreshMode mode, const char* reason) override {
+        if (gEventCount >= kMaxEvents) return;  // the page drains the queue after every call
+        WebEvent& e = gEvents[gEventCount++];
+        e.x = r.x; e.y = r.y; e.w = r.w; e.h = r.h;
+        e.mode = (int32_t)mode;
+        e.reason = reason;
+        e.ghostPermille = 0;
+        e.partialsSinceFull = 0;
+    }
+};
+
+WebDisplay gDisplay;
+System gSystem;
+uint8_t gFramebuffer[kScreenW * kScreenH];  // zero-initialised, so it costs nothing in the binary
+
+void stampStats() {
+    // The RefreshManager updates its counters after flushing; copy them onto this step's events.
+    const RefreshManager& rm = gSystem.refresh();
+    for (int i = 0; i < gEventCount; i++) {
+        gEvents[i].ghostPermille = (int32_t)(rm.ghost() / rm.ghostBudget() * 1000);
+        gEvents[i].partialsSinceFull = rm.partialsSinceFull();
+    }
+}
+
+}  // namespace
+}  // namespace relax
+
+using namespace relax;
+
+#define EXPORT(name) extern "C" __attribute__((export_name(#name)))
+
+EXPORT(relax_init) void relax_init() { gSystem.begin(gDisplay, gFramebuffer); }
+
+EXPORT(relax_set_time) void relax_set_time(int h, int m, int s, int weekday, int day, int month, int year) {
+    Time t;
+    t.hour = h; t.minute = m; t.second = s; t.weekday = weekday; t.day = day; t.month = month; t.year = year;
+    gSystem.setTime(t);
+}
+
+EXPORT(relax_set_battery) void relax_set_battery(int percent) { gSystem.setBattery(percent / 100.0f); }
+EXPORT(relax_force_full) void relax_force_full() { gSystem.forceFull("forced from the simulator"); }
+EXPORT(relax_input) void relax_input(int kind, int x, int y) { gSystem.onInput((InputKind)kind, x, y); }
+
+// Draws and commits; returns the number of refresh events now waiting in the queue.
+EXPORT(relax_step) int relax_step() {
+    gSystem.step();
+    stampStats();
+    return gEventCount;
+}
+
+EXPORT(relax_events) const WebEvent* relax_events() { return gEvents; }
+EXPORT(relax_events_clear) void relax_events_clear() { gEventCount = 0; }
+EXPORT(relax_framebuffer) const uint8_t* relax_framebuffer() { return gSystem.framebuffer(); }
+EXPORT(relax_width) int relax_width() { return kScreenW; }
+EXPORT(relax_height) int relax_height() { return kScreenH; }
+EXPORT(relax_ghost_permille) int relax_ghost_permille() {
+    return (int)(gSystem.refresh().ghost() / gSystem.refresh().ghostBudget() * 1000);
+}
+EXPORT(relax_partials_since_full) int relax_partials_since_full() { return gSystem.refresh().partialsSinceFull(); }
+EXPORT(relax_partial_limit) int relax_partial_limit() { return gSystem.refresh().policy().maxPartialsBeforeFull; }
+EXPORT(relax_full_count) int relax_full_count() { return gSystem.refresh().fullCount(); }
+EXPORT(relax_partial_count) int relax_partial_count() { return gSystem.refresh().partialCount(); }
