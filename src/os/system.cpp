@@ -59,6 +59,10 @@ void System::tick(uint32_t ms) {
     if (input_.tick(ms, e)) handle(e);
     if (dockShownPending_) { dockShownPending_ = false; dockUsedAt_ = ms; }
     if (dockOpen_ && dockByButton_ && ms - dockUsedAt_ > kDockButtonWindowMs) setDock(false, "dock timed out");
+    if (cleanupDue_ && !dockOpen_ && ms - lastInputMs_ > kCleanupIdleMs) {
+        cleanupDue_ = false;
+        if (refresh_.partialsSinceFull() > 0) refresh_.requestFull("clean-up after use");
+    }
 }
 
 void System::setDock(bool open, const char* reason) {
@@ -80,6 +84,7 @@ void System::switchTo(int app) {
 
 void System::handle(const InputEvent& e) {
     lastAction_ = actionName(e.action);
+    if (e.action != Action::None) { cleanupDue_ = true; lastInputMs_ = now_ms_; }
     if (!appCount_) return;
 
     // Button 2: the dock, forward in a loop. The first press opens it on the next app.

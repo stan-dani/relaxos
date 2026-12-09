@@ -14,6 +14,9 @@ public:
     // counted from when the panel has finished showing the change (a refresh takes ~1 s);
     // until then button 1 selects in the dock.
     static constexpr uint32_t kDockButtonWindowMs = 4000;
+    // After the user stops interacting for this long, one full refresh clears the traces that
+    // partial refreshes leave on the panel. Minute ticks alone never trigger it.
+    static constexpr uint32_t kCleanupIdleMs = 5000;
 
     // `framebuffer` and `scratch` each hold kScreenW * kScreenH bytes (PSRAM on the device).
     void begin(DisplayDriver& display, uint8_t* framebuffer, uint8_t* scratch);
@@ -70,7 +73,9 @@ private:
     bool dockByButton_ = false;  // opened/moved with button 2: closes after kDockButtonWindowMs
     int dockFocus_ = -1;
     uint32_t now_ms_ = 0, dockUsedAt_ = 0;
-    bool dockShownPending_ = false;  // a dock change was refreshed: restart the window at the next tick
+    bool dockShownPending_ = false;
+    bool cleanupDue_ = false;  // the user changed the screen since the last full refresh
+    uint32_t lastInputMs_ = 0;  // a dock change was refreshed: restart the window at the next tick
     Time now_;
     bool hasTime_ = false;
     float battery_ = 0.82f;

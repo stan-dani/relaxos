@@ -9,6 +9,7 @@
 //   swipe:X1,Y1,X2,Y2 drag from one point to another
 //   b1 | b2 | b3      click a button (1, 2, 3 from the top of the right edge)
 //   long-b1 | long-b2 | long-b3     hold a button for 800 ms
+//   wait:MS           let time pass (the core is ticked every 50 ms)
 //   shot:FILE.pgm     save the framebuffer
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -56,6 +57,7 @@ for (const step of steps) {
   }
   else if (cmd in BUTTON) press(cmd, 100);
   else if (cmd.startsWith('long-')) press(cmd.slice(5), 800);
+  else if (cmd === 'wait') { for (let t = 0; t < +arg; t += 50) { ms += 50; x.relax_tick(ms); } }
   else if (cmd === 'shot') {
     const fb = new Uint8Array(x.memory.buffer, x.relax_framebuffer(), 480 * 800);
     writeFileSync(arg, Buffer.concat([Buffer.from('P5\n480 800\n255\n'), Buffer.from(fb)]));
