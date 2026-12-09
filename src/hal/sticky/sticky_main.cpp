@@ -332,6 +332,7 @@ void loop() {
         int ch = gLog.read();
         if (ch == 'd') dumpScreen();
         if (ch == 'c') deepClean();
+        if (ch == 's') net::printSettings(gLog);
     }
     delay(10);
 }

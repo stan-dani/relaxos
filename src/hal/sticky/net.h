@@ -21,6 +21,7 @@ struct Settings {
 };
 
 Settings& settings();
+void printSettings(HardwareSerial& log);  // serial command 's'
 void begin(System& system, HardwareSerial& log);
 void loop(System& system);
 bool online();

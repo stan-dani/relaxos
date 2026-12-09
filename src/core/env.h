@@ -10,6 +10,12 @@ struct Indoor {
     long updatedAt = -1;    // minutes since midnight of the reading (for "updated 2 minutes ago")
 };
 
+// The Sticky's address on the Wi-Fi network ("10.0.1.15"), empty when offline.
+inline char* netAddress() {
+    static char value[24] = {0};
+    return value;
+}
+
 inline Indoor& indoor() {
     static Indoor value;
     return value;

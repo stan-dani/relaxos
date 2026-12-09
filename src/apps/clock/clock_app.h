@@ -11,7 +11,7 @@ public:
     bool pillShowsTime() const override { return !full_; }  // a face already shows the time
 
 protected:
-    const char* subtitle() const override { return "4 faces · tap one to use"; }
+    const char* subtitle() const override;
     int itemCount() const override { return 4; }
     const char* itemName(int i) const override;
     const char* itemMeta(int i) const override { return i == 0 ? "Default" : ""; }

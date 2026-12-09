@@ -8,6 +8,7 @@
 #include <WiFi.h>
 #include <time.h>
 #include "settings_page.h"
+#include "../../core/env.h"
 
 namespace relax {
 namespace net {
@@ -89,7 +90,13 @@ String networkOptions() {
     return o;
 }
 
+void logRequest() {
+    if (gLog) gLog->printf("[net] request %s %s from %s\n", gServer.method() == HTTP_POST ? "POST" : "GET",
+                           gServer.uri().c_str(), gServer.client().remoteIP().toString().c_str());
+}
+
 void handleRoot() {
+    logRequest();
     String page = FPSTR(kSettingsPage);
     page.replace("%NETWORKS%", networkOptions());
     page.replace("%SSID%", htmlEscape(gSettings.ssid));
@@ -104,6 +111,7 @@ void handleRoot() {
 }
 
 void handleSave() {
+    logRequest();
     String ssid = gServer.arg("ssid_manual").length() ? gServer.arg("ssid_manual") : gServer.arg("ssid");
     bool wifiChanged = ssid != gSettings.ssid || gServer.arg("password").length();
     gSettings.ssid = ssid;
@@ -139,6 +147,7 @@ void startServer() {
     gServer.on("/save", HTTP_POST, handleSave);
     // Captive portal: phones probe a few URLs; send everything to the settings page.
     gServer.onNotFound([]() {
+        logRequest();
         gServer.sendHeader("Location", String("http://") + (gApOn ? WiFi.softAPIP().toString() : "relaxos.local") + "/");
         gServer.send(302, "text/plain", "");
     });
@@ -173,6 +182,16 @@ void stopSetupNetwork(System& system) {
 }  // namespace
 
 Settings& settings() { return gSettings; }
+
+void printSettings(HardwareSerial& log) {
+    log.println("=== RELAXOS SETTINGS ===");
+    log.printf("wifi: \"%s\" (password %u characters)\n", gSettings.ssid.c_str(), (unsigned)gSettings.password.length());
+    log.printf("connected: %s %s\n", gConnected ? "yes" : "no", gConnected ? WiFi.localIP().toString().c_str() : "");
+    log.printf("city: %s %.4f, %.4f\n", gSettings.city.c_str(), gSettings.latitude, gSettings.longitude);
+    log.printf("time zone: %s (%s)\n", gSettings.tzName.c_str(), gSettings.tz.c_str());
+    log.printf("calendar: %s\n", gSettings.calendarUrl.length() ? gSettings.calendarUrl.c_str() : "(none)");
+    log.println("=== END ===");
+}
 bool online() { return gConnected; }
 
 void begin(System& system, HardwareSerial& log) {
@@ -203,6 +222,10 @@ void loop(System& system) {
         system.setOnline(connected);
         if (gLog) gLog->printf("[net] %s %s\n", connected ? "connected" : "disconnected",
                                connected ? WiFi.localIP().toString().c_str() : "");
+        char* addr = netAddress();
+        if (connected) snprintf(addr, 24, "%s", WiFi.localIP().toString().c_str());
+        else addr[0] = 0;
+        system.forceFull(connected ? "online: address" : "offline");  // the Clock list shows the address
         if (connected) {
             if (!gTimeStarted) {
                 configTzTime(gSettings.tz.c_str(), "pool.ntp.org", "time.google.com");
@@ -211,6 +234,7 @@ void loop(System& system) {
             MDNS.begin("relaxos");
             MDNS.addService("http", "tcp", 80);
             startServer();
+            if (gLog) gLog->printf("[net] settings page: http://%s/ (and http://relaxos.local/)\n", WiFi.localIP().toString().c_str());
             stopSetupNetwork(system);
         }
     }

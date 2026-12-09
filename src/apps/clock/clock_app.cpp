@@ -1,3 +1,4 @@
+#include "../../core/env.h"
 #include "clock_app.h"
 #include "classic_face.h"
 #include "../../core/fmath.h"
@@ -120,6 +121,18 @@ void drawPixel(Canvas& c, const Time& t) {
     c.text(F18_6, (kScreenW - w) / 2, kPixTop + 7 * kCell + 56, d.c_str(), kInk, tracking);
 }
 }  // namespace
+
+const char* ClockApp::subtitle() const {
+    // Once on Wi-Fi, the list shows where the settings page is.
+    static char buf[48];
+    const char* addr = netAddress();
+    if (!addr[0]) return "4 faces · tap one to use";
+    TextBuf<48> t;
+    t.add("Settings: http://").add(addr);
+    for (int i = 0; i < 47; i++) { buf[i] = t.c_str()[i]; if (!buf[i]) break; }
+    buf[47] = 0;
+    return buf;
+}
 
 const char* ClockApp::itemName(int i) const { return kNames[i]; }
 
