@@ -16,7 +16,7 @@ tools are installed.
    - the screen shows which way is up,
    - after the grey bands and a small black box, press **UP** if the middle bands still look grey,
      **DOWN** if they changed,
-   - for 60 seconds: press each button short and long, tap, swipe left, right, down, and from the
+   - for 60 seconds: press each button short and long, tap, swipe left, right, up, and from the
      left edge.
 5. Copy everything between `=== RELAXOS HW TEST RESULTS` and `=== END ===` and send it back,
    plus one line: was the first screen upright with the buttons on the right edge?
