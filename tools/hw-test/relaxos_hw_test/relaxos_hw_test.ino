@@ -62,6 +62,21 @@ void headline(const char* title, const char* line) {
     display.drawString(line, 24, 90);
 }
 
+// Waits until the TOP button (OK, GPIO4) is pressed and released: every step goes on only then.
+void next() {
+    out.println("[relaxos] press the TOP button for the next step");
+    while (digitalRead(PIN_BTN_OK) == LOW) delay(10);
+    delay(300);
+    while (digitalRead(PIN_BTN_OK) == HIGH) delay(10);
+    while (digitalRead(PIN_BTN_OK) == LOW) delay(10);
+    delay(300);
+}
+
+void footer() {
+    display.setTextSize(3);
+    display.drawString("TOP button: next step", 24, display.height() - 60);
+}
+
 // Waits for one button press (returns 0/1/2) or -1 after `ms`.
 int waitButton(unsigned long ms) {
     unsigned long t0 = millis();
@@ -99,8 +114,10 @@ void setup() {
     display.drawString("RIGHT edge, near the TOP.", 24, 120);
     display.drawString("Watch the serial monitor.", 24, 170);
     display.fillRect(display.width() - 30, 20, 20, 60, TFT_BLACK);  // marks the button side
+    footer();
     R.fullMs = timed([]() { return display.refresh(); });
     out.printf("[relaxos] full refresh (black and white): %lu ms\n", R.fullMs);
+    next();
 
     // ---- 3: partial refreshes ----
     unsigned long sum = 0;
@@ -116,13 +133,14 @@ void setup() {
     out.printf("[relaxos] partial refresh 112 x 34 (average of 5): %lu ms\n", R.partialPillMs);
 
     headline("Partial, whole screen", "Was this update smooth or did it flash?");
+    footer();
     {
         unsigned long t0 = millis();
         display.refreshPartial(0, 0, display.width(), display.height());
         R.partialScreenMs = millis() - t0;
     }
     out.printf("[relaxos] partial refresh, whole screen: %lu ms\n", R.partialScreenMs);
-    delay(1500);
+    next();
 
     // ---- 4: grey levels, then a partial refresh elsewhere ----
     uint8_t* gray = (uint8_t*)ps_malloc(800 * 480 / 2);
@@ -136,15 +154,15 @@ void setup() {
         display.pushImage4BPP(0, 0, 800, 480, gray, true);
         R.grayFullMs = timed([]() { return display.refresh(); });
         out.printf("[relaxos] 4-grey full refresh: %lu ms\n", R.grayFullMs);
-        out.println("[relaxos] Look: four bands, black to white. A small black box comes next.");
-        delay(3000);
+        out.println("[relaxos] Look at the two grey bands, then press TOP: a small black box comes next.");
+        next();
 
         display.panel().configure(PanelMode::Native);
         display.setRotation(1);
         display.fillRect(20, 20, 112, 34, TFT_BLACK);
         display.refreshPartial(20, 20, 112, 34);
-        out.println("[relaxos] QUESTION: after the small black box appeared, do the two middle bands");
-        out.println("           still look grey?  Press UP = yes, still grey   DOWN = no, they changed");
+        out.println("[relaxos] QUESTION: do the two grey bands look the same as before the black box?");
+        out.println("           Press UP = yes, the same   DOWN = no, they changed");
         int b = waitButton(60000);
         R.grayAfterPartial = b == 0 ? "grey kept" : b == 2 ? "grey changed" : "not answered";
         out.printf("[relaxos] answer: %s\n", R.grayAfterPartial);
@@ -162,7 +180,7 @@ void setup() {
 
     display.setRotation(1);
     headline("Input test, 60 s", "Press each button, tap, and swipe");
-    display.drawString("left, right, down, and in", 24, 120);
+    display.drawString("left, right, up, and in", 24, 120);
     display.drawString("from the left edge.", 24, 150);
     display.refresh();
     out.println("[relaxos] input test: 60 seconds. Press each button (short and long), tap, swipe.");
