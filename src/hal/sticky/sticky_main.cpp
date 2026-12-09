@@ -136,10 +136,17 @@ void pollButtons(uint32_t ms) {
     }
 }
 
+// bb_captouch returns 0 both when the finger is lifted and when the GT911 simply has no new sample
+// yet (it reports ~100 times a second while touched). So a touch ends only after kTouchReleaseMs
+// without any sample; ending it on the first 0 split one tap into several touches.
+constexpr uint32_t kTouchReleaseMs = 80;
+uint32_t gLastTouchSample = 0;
+
 void pollTouch(uint32_t ms) {
     if (!gTouchOk) return;
     TOUCHINFO ti;
     if (gTouch.getSamples(&ti) && ti.count > 0) {
+        gLastTouchSample = ms;
         int x = ti.x[0], y = ti.y[0];
         if (x < 0) x = 0;
         if (x >= kScreenW) x = kScreenW - 1;
@@ -149,7 +156,7 @@ void pollTouch(uint32_t ms) {
         else gSystem.touchMove(x, y, ms);
         gTouching = true;
         gTouchX = x; gTouchY = y;
-    } else if (gTouching) {
+    } else if (gTouching && ms - gLastTouchSample > kTouchReleaseMs) {
         gTouching = false;
         gSystem.touchUp(gTouchX, gTouchY, ms);
         gLog.printf("[input] touch up at %d,%d -> %s\n", gTouchX, gTouchY, gSystem.lastAction());
