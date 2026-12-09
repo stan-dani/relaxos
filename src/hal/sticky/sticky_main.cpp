@@ -152,7 +152,10 @@ void pollTouch(uint32_t ms) {
         if (x >= kScreenW) x = kScreenW - 1;
         if (y < 0) y = 0;
         if (y >= kScreenH) y = kScreenH - 1;
-        if (!gTouching) gSystem.touchDown(x, y, ms);
+        if (!gTouching) {
+            gSystem.touchDown(x, y, ms);
+            gLog.printf("[input] touch down at %d,%d (raw %d,%d)\n", x, y, ti.x[0], ti.y[0]);
+        }
         else gSystem.touchMove(x, y, ms);
         gTouching = true;
         gTouchX = x; gTouchY = y;
