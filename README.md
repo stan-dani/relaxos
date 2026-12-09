@@ -20,7 +20,7 @@ the screen) and the RefreshManager's ghosting estimate.
 open dist/index.html    # any browser, no server needed
 ```
 
-Controls: click or drag on the screen (touch), the side button or <kbd>Space</kbd>, <kbd>M</kbd> for
+Controls: click or drag on the screen (touch), the three buttons on the top edge or keys <kbd>1</kbd>–<kbd>3</kbd>, <kbd>M</kbd> for
 +1 minute, <kbd>F</kbd> for a full refresh, a battery slider. In phase 1 input is recorded and
 shown; gestures and navigation arrive in phase 2.
 

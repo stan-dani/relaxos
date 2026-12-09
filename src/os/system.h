@@ -11,7 +11,7 @@ enum class InputKind : uint8_t { None, TouchDown, TouchMove, TouchUp, ButtonDown
 
 struct InputRecord {
     InputKind kind = InputKind::None;
-    int x = 0, y = 0;
+    int x = 0, y = 0;  // touch position; for buttons x = button number (1-3, left to right)
 };
 
 class System {

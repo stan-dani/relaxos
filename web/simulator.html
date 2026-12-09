@@ -17,15 +17,17 @@
   .sub { margin: 0 0 18px; color: var(--dim); font-size: 14px; }
 
   /* Device */
-  .device { position: relative; padding: 20px; background: #dedcd6; border-radius: 30px;
+  .device { position: relative; margin-top: 22px; padding: 20px; background: #dedcd6; border-radius: 30px;
             box-shadow: inset 0 0 0 2px #cfccc4; }
   .screen-wrap { position: relative; width: min(400px, calc((100vh - 120px) * 0.6), calc(100vw - 80px)); aspect-ratio: 480 / 800; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; image-rendering: pixelated; }
   #screen { touch-action: none; cursor: crosshair; }
   #regions { pointer-events: none; }
-  .side-button { position: absolute; right: -10px; top: 92px; width: 12px; height: 64px; border: none; padding: 0;
-                 border-radius: 0 6px 6px 0; background: #bdb9b0; cursor: pointer; }
-  .side-button:active, .side-button.down { background: #8f8a80; right: -8px; }
+  .hw-buttons { position: absolute; top: -10px; right: 44px; display: flex; gap: 10px; }
+  .hw-button { width: 40px; height: 12px; border: none; padding: 0; border-radius: 6px 6px 0 0;
+               background: #bdb9b0; cursor: pointer; position: relative; top: 0; }
+  .hw-button.down { background: #8f8a80; top: 2px; }
+  .hw-button span { position: absolute; top: -18px; left: 0; right: 0; font-size: 11px; color: var(--dim); }
   .device-label { margin-top: 12px; text-align: center; font-size: 13px; color: var(--dim); }
 
   /* Panel */
@@ -67,7 +69,11 @@
         <canvas id="screen" width="480" height="800" aria-label="RelaxOS screen. Drag to swipe, click to tap."></canvas>
         <canvas id="regions" width="480" height="800" aria-hidden="true"></canvas>
       </div>
-      <button class="side-button" id="sideButton" aria-label="Side button (Space)"></button>
+      <div class="hw-buttons">
+        <button class="hw-button" data-button="1" aria-label="Button 1 (key 1)"><span>1</span></button>
+        <button class="hw-button" data-button="2" aria-label="Button 2 (key 2)"><span>2</span></button>
+        <button class="hw-button" data-button="3" aria-label="Button 3 (key 3)"><span>3</span></button>
+      </div>
     </div>
     <div class="device-label">reTerminal Sticky · 480 × 800 · phase 1</div>
   </div>
@@ -103,12 +109,12 @@
         <label><input type="checkbox" id="einkTiming" checked> E-ink timing</label>
         <label>Battery <input type="range" id="battery" min="0" max="100" value="82"> <span id="batteryVal">82%</span></label>
       </div>
-      <div class="keys"><kbd>Space</kbd> side button · <kbd>M</kbd> +1 minute · <kbd>F</kbd> full refresh</div>
+      <div class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> buttons · <kbd>M</kbd> +1 minute · <kbd>F</kbd> full refresh</div>
     </section>
 
     <section class="card">
       <h2>Input</h2>
-      <div class="input-line" id="inputLine">Nothing yet. Click or drag on the screen, or press the side button.
+      <div class="input-line" id="inputLine">Nothing yet. Click or drag on the screen, or press one of the three buttons.
         <small>Phase 1 records input only; gestures and navigation arrive in phase 2.</small></div>
     </section>
 
@@ -264,7 +270,8 @@ function updateStats() {
   $('limitBar').style.width = (partials / limit * 100) + '%';
 }
 
-// Input: mouse/touch on the screen and the side button go straight to the core.
+// Input: mouse/touch on the screen and the three top buttons go straight to the core.
+// Buttons send their number (1-3) in the x field.
 const KIND = { touchDown: 1, touchMove: 2, touchUp: 3, buttonDown: 4, buttonUp: 5 };
 let pointerDown = false, downAt = null;
 function toScreen(ev) {
@@ -296,22 +303,25 @@ screen.addEventListener('pointerup', (ev) => {
   sendInput('touchUp', px, py, moved ? `Drag from ${downAt[0]}, ${downAt[1]} to ${px}, ${py} (${dx > 0 ? '+' : ''}${dx}, ${dy > 0 ? '+' : ''}${dy})` : `Tap at ${px}, ${py}`);
 });
 
-let buttonDownAt = 0;
-function buttonDown() {
-  if (buttonDownAt) return;
-  buttonDownAt = performance.now();
-  $('sideButton').classList.add('down');
-  sendInput('buttonDown', 0, 0, 'Side button pressed');
+const buttonDownAt = {};
+function buttonEl(n) { return document.querySelector(`.hw-button[data-button="${n}"]`); }
+function buttonDown(n) {
+  if (buttonDownAt[n]) return;
+  buttonDownAt[n] = performance.now();
+  buttonEl(n).classList.add('down');
+  sendInput('buttonDown', n, 0, `Button ${n} pressed`);
 }
-function buttonUp() {
-  if (!buttonDownAt) return;
-  const held = Math.round(performance.now() - buttonDownAt);
-  buttonDownAt = 0;
-  $('sideButton').classList.remove('down');
-  sendInput('buttonUp', 0, 0, `Side button released after ${held} ms`);
+function buttonUp(n) {
+  if (!buttonDownAt[n]) return;
+  const held = Math.round(performance.now() - buttonDownAt[n]);
+  buttonDownAt[n] = 0;
+  buttonEl(n).classList.remove('down');
+  sendInput('buttonUp', n, 0, `Button ${n} released after ${held} ms`);
 }
-$('sideButton').addEventListener('pointerdown', buttonDown);
-window.addEventListener('pointerup', buttonUp);
+document.querySelectorAll('.hw-button').forEach((b) => {
+  b.addEventListener('pointerdown', () => buttonDown(+b.dataset.button));
+});
+window.addEventListener('pointerup', () => [1, 2, 3].forEach(buttonUp));
 
 // Controls
 $('plusMinute').onclick = () => { minuteOffset++; pushTime(); pump(); };
@@ -320,11 +330,11 @@ $('forceFull').onclick = () => { x.relax_force_full(); pump(); };
 $('battery').oninput = (ev) => { $('batteryVal').textContent = ev.target.value + '%'; x.relax_set_battery(+ev.target.value); pump(); };
 window.addEventListener('keydown', (ev) => {
   if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'BUTTON') return;
-  if (ev.code === 'Space') { ev.preventDefault(); buttonDown(); }
+  if (ev.key === '1' || ev.key === '2' || ev.key === '3') { if (!ev.repeat) buttonDown(+ev.key); }
   else if (ev.key === 'm' || ev.key === 'M') $('plusMinute').click();
   else if (ev.key === 'f' || ev.key === 'F') $('forceFull').click();
 });
-window.addEventListener('keyup', (ev) => { if (ev.code === 'Space') buttonUp(); });
+window.addEventListener('keyup', (ev) => { if (ev.key === '1' || ev.key === '2' || ev.key === '3') buttonUp(+ev.key); });
 
 boot().catch((err) => { $('log').innerHTML = `<li class="empty">Could not start the simulator: ${escapeHtml(String(err))}</li>`; });
 </script>
