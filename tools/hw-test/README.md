@@ -4,7 +4,14 @@ A one-off Arduino sketch that measures what RelaxOS depends on: refresh times, w
 survives a partial refresh, the button and touch behaviour. Takes about 5 minutes once the
 tools are installed.
 
-## Steps
+## Quickest way (Mac)
+
+Connect the Sticky by USB-C, open Terminal in this folder and run `bash setup-mac.sh`. It downloads
+arduino-cli, the ESP32 board package and both libraries into `./.tools` (nothing system-wide,
+about 1 GB), compiles, flashes, and saves the serial output to `results.txt`. Then follow step 4
+below and send `results.txt`.
+
+## Steps (Arduino IDE)
 
 1. Arduino IDE with **esp32 by Espressif Systems** (Boards Manager). Follow Seeed's
    [Arduino Basics and Display](https://www.seeedstudio.com/sticky/docs/en/device-guide/arduino-basics/)
