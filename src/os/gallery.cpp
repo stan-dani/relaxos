@@ -102,6 +102,20 @@ void GalleryApp::drawThumbnail(Canvas& c, Context& ctx, int i, const Rect& box) 
             int avg = n ? sum / n : 255;
             c.plot(box.x + tx, box.y + ty, avg < 170 ? kInk : kPaper);
         }
+    // Remove lone black pixels (no black neighbour at all): shrunk small text and icon details
+    // leave single dots, which the panel streaks along.
+    for (int y = box.y; y < box.bottom(); y++)
+        for (int x = box.x; x < box.right(); x++) {
+            if (c.get(x, y) != kInk) continue;
+            bool alone = true;
+            for (int dy = -1; dy <= 1 && alone; dy++)
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dy) continue;
+                    int nx = x + dx, ny = y + dy;
+                    if (nx >= box.x && nx < box.right() && ny >= box.y && ny < box.bottom() && c.get(nx, ny) == kInk) { alone = false; break; }
+                }
+            if (alone) c.plot(x, y, kPaper);
+        }
 }
 
 }  // namespace relax
