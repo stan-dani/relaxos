@@ -1,54 +1,199 @@
-// reTerminal Sticky entry point (Arduino on ESP-IDF, see platformio.ini).
+// reTerminal Sticky entry point (Arduino on ESP32-S3).
 //
-// NOT YET WORKING: phase 0 has to identify the display controller, touch controller and button
-// GPIOs first. Until then the display driver below only logs what it would send, so the rest of
-// the system can be built and checked on the serial monitor.
+// Wires the portable RelaxOS core to the hardware, using what the phase 0 test confirmed:
+//   display  Seeed_GFX2, SSD1677, rotation 1 = portrait with the buttons on the right edge
+//   refresh  partial (black and white) ~0.85-1.1 s, full black and white ~2.2 s
+//   touch    GT911 via bb_captouch, coordinates already in 480x800 portrait
+//   buttons  from the top: GPIO 4 (button 1), 5 (button 2), 6 (button 3), active low
+//
+// Not yet: Wi-Fi time (phase 4; the clock starts at the build time), deep sleep (phase 5).
 #if defined(ARDUINO)
 #include <Arduino.h>
-#include <time.h>
+#include <Seeed_GFX.h>
+#include <Wire.h>
+#include <bb_captouch.h>
+#include <string.h>
 #include "../../os/system.h"
 #include "../../apps/apps.h"
 
 namespace relax {
+namespace {
 
+constexpr int PIN_POWER_HOLD = 45, PIN_POWER_LOCK = 46;
+constexpr int kButtonPins[3] = {4, 5, 6};  // Button::One, Two, Three (top to bottom)
+constexpr int PIN_TOUCH_POWER = 42, PIN_TOUCH_RST = 41, PIN_TOUCH_INT = 21, PIN_TOUCH_SDA = 3, PIN_TOUCH_SCL = 2;
+constexpr int PIN_SENSOR_SDA = 1, PIN_SENSOR_SCL = 0;  // battery gauge, clock, sensors
+constexpr uint8_t kBatteryGauge = 0x55;                // BQ27220
+constexpr int SERIAL_RX = 44, SERIAL_TX = 43;          // the USB serial port (CH343P)
+
+Seeed_GFX gDisplay(Seeed_Product::reTerminal_Sticky);
+BBCapTouch gTouch;
+HardwareSerial& gLog = Serial1;
+
+// Copies the framebuffer region into Seeed_GFX2's buffer and refreshes the panel.
 class StickyDisplay : public DisplayDriver {
 public:
     int width() const override { return kScreenW; }
     int height() const override { return kScreenH; }
     void flush(const uint8_t* fb, const Rect& r, RefreshMode mode, const char* reason) override {
-        // TODO(phase 0): pack `fb` inside `r` to the controller's format (portrait 480x800 -> panel
-        // 800x480, rotated) and start a partial or full update with the matching waveform.
-        (void)fb;
-        Serial.printf("[refresh] %s %dx%d at %d,%d (%s)\n", refreshModeName(mode), r.w, r.h, r.x, r.y, reason);
+        for (int y = r.y; y < r.bottom(); y++) {
+            const uint8_t* row = fb + y * kScreenW;
+            for (int x = r.x; x < r.right(); x++) gDisplay.drawPixel(x, y, row[x] < 128 ? TFT_BLACK : TFT_WHITE);
+        }
+        unsigned long t0 = millis();
+        // The UI is black and white, so a grey full refresh is drawn as black and white too (v1).
+        GfxResult res = mode == RefreshMode::Partial ? gDisplay.refreshPartial(r.x, r.y, r.w, r.h) : gDisplay.refresh();
+        gLog.printf("[refresh] %s %dx%d at %d,%d (%s) %lu ms%s%s\n", refreshModeName(mode), r.w, r.h, r.x, r.y, reason,
+                    millis() - t0, res ? "" : " FAILED: ", res ? "" : res.message);
     }
 };
 
+StickyDisplay gDriver;
+System gSystem;
+bool gTouchOk = false;
+bool gTouching = false;
+int gTouchX = 0, gTouchY = 0;
+bool gButtonDown[3] = {false, false, false};
+uint32_t gButtonChangedAt[3] = {0, 0, 0};
+
+// ---- Time: starts at the build moment, then counts with millis() (Wi-Fi time comes in phase 4) ----
+int gBaseSeconds = 0;  // seconds since midnight at build time
+int gBaseDay = 1, gBaseMonth = 1, gBaseYear = 2026;
+
+int monthFromName(const char* m) {
+    static const char* names = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    for (int i = 0; i < 12; i++)
+        if (strncmp(m, names + i * 3, 3) == 0) return i + 1;
+    return 1;
+}
+int daysInMonth(int m, int y) {
+    static const int d[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 29 : d[m - 1];
+}
+int weekday(int d, int m, int y) {  // 0 = Sunday (Sakamoto's method)
+    static const int t[12] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+    if (m < 3) y -= 1;
+    return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7;
+}
+void initClock() {
+    const char* date = __DATE__;  // "Dec  9 2026"
+    const char* time = __TIME__;  // "16:40:12"
+    gBaseMonth = monthFromName(date);
+    gBaseDay = atoi(date + 4);
+    gBaseYear = atoi(date + 7);
+    gBaseSeconds = atoi(time) * 3600 + atoi(time + 3) * 60 + atoi(time + 6);
+}
+Time now() {
+    uint32_t total = (uint32_t)gBaseSeconds + millis() / 1000;
+    int days = (int)(total / 86400);
+    int s = (int)(total % 86400);
+    Time t;
+    t.day = gBaseDay; t.month = gBaseMonth; t.year = gBaseYear;
+    while (days-- > 0) {
+        if (++t.day > daysInMonth(t.month, t.year)) { t.day = 1; if (++t.month > 12) { t.month = 1; t.year++; } }
+    }
+    t.hour = s / 3600; t.minute = s / 60 % 60; t.second = s % 60;
+    t.weekday = weekday(t.day, t.month, t.year);
+    return t;
+}
+
+// ---- Battery: BQ27220 state of charge (register 0x2C, percent) ----
+int readBatteryPercent() {
+    Wire1.beginTransmission(kBatteryGauge);
+    Wire1.write(0x2C);
+    if (Wire1.endTransmission(false) != 0) return -1;
+    if (Wire1.requestFrom((int)kBatteryGauge, 2) != 2) return -1;
+    int lo = Wire1.read(), hi = Wire1.read();
+    int pct = lo | hi << 8;
+    return pct >= 0 && pct <= 100 ? pct : -1;
+}
+
+void pollButtons(uint32_t ms) {
+    for (int i = 0; i < 3; i++) {
+        bool down = digitalRead(kButtonPins[i]) == LOW;
+        if (down == gButtonDown[i] || ms - gButtonChangedAt[i] < 25) continue;  // 25 ms debounce
+        gButtonDown[i] = down;
+        gButtonChangedAt[i] = ms;
+        if (down) gSystem.buttonDown((Button)i, ms);
+        else gSystem.buttonUp((Button)i, ms);
+        gLog.printf("[input] button %d %s -> %s\n", i + 1, down ? "down" : "up", gSystem.lastAction());
+    }
+}
+
+void pollTouch(uint32_t ms) {
+    if (!gTouchOk) return;
+    TOUCHINFO ti;
+    if (gTouch.getSamples(&ti) && ti.count > 0) {
+        int x = ti.x[0], y = ti.y[0];
+        if (x < 0) x = 0;
+        if (x >= kScreenW) x = kScreenW - 1;
+        if (y < 0) y = 0;
+        if (y >= kScreenH) y = kScreenH - 1;
+        if (!gTouching) gSystem.touchDown(x, y, ms);
+        else gSystem.touchMove(x, y, ms);
+        gTouching = true;
+        gTouchX = x; gTouchY = y;
+    } else if (gTouching) {
+        gTouching = false;
+        gSystem.touchUp(gTouchX, gTouchY, ms);
+        gLog.printf("[input] touch up at %d,%d -> %s\n", gTouchX, gTouchY, gSystem.lastAction());
+    }
+}
+
+}  // namespace
 }  // namespace relax
 
-static relax::StickyDisplay gDisplay;
-static relax::System gSystem;
+using namespace relax;
 
 void setup() {
-    Serial.begin(115200);
-    // 384 KB each: keep them in PSRAM. The scratch buffer is for drawing gallery thumbnails.
-    uint8_t* fb = (uint8_t*)ps_malloc(relax::kScreenW * relax::kScreenH);
-    uint8_t* scratch = (uint8_t*)ps_malloc(relax::kScreenW * relax::kScreenH);
-    gSystem.begin(gDisplay, fb, scratch);
-    relax::registerApps(gSystem);
-    // TODO(phase 2 on hardware): GT911 touch and the three buttons into gSystem.touch*/button*,
-    // with gSystem.tick(millis()) every ~50 ms.
+    gLog.begin(115200, SERIAL_8N1, SERIAL_RX, SERIAL_TX);
+    pinMode(PIN_POWER_HOLD, OUTPUT); digitalWrite(PIN_POWER_HOLD, HIGH);
+    pinMode(PIN_POWER_LOCK, OUTPUT); digitalWrite(PIN_POWER_LOCK, HIGH);
+    for (int pin : kButtonPins) pinMode(pin, INPUT_PULLUP);
+    gLog.println("\n[relaxos] starting");
+
+    if (!gDisplay.begin()) {
+        gLog.printf("[relaxos] display failed: %s\n", gDisplay.lastResult().message);
+        return;
+    }
+    gDisplay.setRotation(1);  // portrait, buttons on the right edge (phase 0)
+
+    pinMode(PIN_TOUCH_POWER, OUTPUT); digitalWrite(PIN_TOUCH_POWER, HIGH);
+    delay(250);
+    gTouchOk = gTouch.init(PIN_TOUCH_SDA, PIN_TOUCH_SCL, PIN_TOUCH_RST, PIN_TOUCH_INT, 400000, &Wire) == CT_SUCCESS;
+    gLog.printf("[relaxos] touch: %s\n", gTouchOk ? "ok" : "NOT FOUND");
+
+    Wire1.begin(PIN_SENSOR_SDA, PIN_SENSOR_SCL, 100000);
+    int battery = readBatteryPercent();
+    gLog.printf("[relaxos] battery: %d%%\n", battery);
+
+    // 384 KB each, in PSRAM: the framebuffer and a scratch buffer for gallery thumbnails.
+    uint8_t* fb = (uint8_t*)ps_malloc(kScreenW * kScreenH);
+    uint8_t* scratch = (uint8_t*)ps_malloc(kScreenW * kScreenH);
+    if (!fb || !scratch) { gLog.println("[relaxos] no PSRAM: enable OPI PSRAM"); return; }
+
+    initClock();
+    gSystem.begin(gDriver, fb, scratch);
+    registerApps(gSystem);
+    if (battery >= 0) gSystem.setBattery(battery / 100.0f);
+    gSystem.setTime(now());
+    gSystem.step();  // first screen: full refresh
+    gLog.println("[relaxos] ready");
 }
 
 void loop() {
-    // TODO(phase 4): NTP; until then the time starts at the build moment's 00:00.
-    time_t now = time(nullptr);
-    struct tm lt;
-    localtime_r(&now, &lt);
-    relax::Time t;
-    t.hour = lt.tm_hour; t.minute = lt.tm_min; t.second = lt.tm_sec;
-    t.weekday = lt.tm_wday; t.day = lt.tm_mday; t.month = lt.tm_mon + 1; t.year = lt.tm_year + 1900;
-    gSystem.setTime(t);
-    gSystem.step();
-    delay(1000);  // TODO(phase 5): light/deep sleep until the next minute instead
+    static uint32_t lastSecond = 0, lastBattery = 0;
+    uint32_t ms = millis();
+    pollButtons(ms);
+    pollTouch(ms);
+    gSystem.tick(ms);
+    if (ms - lastSecond >= 1000) { lastSecond = ms; gSystem.setTime(now()); }
+    if (ms - lastBattery >= 60000) {
+        lastBattery = ms;
+        int battery = readBatteryPercent();
+        if (battery >= 0) gSystem.setBattery(battery / 100.0f);
+    }
+    gSystem.step();  // draws and refreshes only when something changed
+    delay(10);
 }
 #endif

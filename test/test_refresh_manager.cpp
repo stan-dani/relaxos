@@ -89,6 +89,11 @@ static void fullUsesGreyOnlyWhenNeeded() {
     rm.requestFull("grey"); rm.commit(d, fb);
     CHECK(d.log[1].mode == RefreshMode::FullGray);
     memset(fb, kPaper, sizeof fb);
+    // After a grey screen, even a small change must be a full refresh.
+    rm.invalidate(Rect(0, 0, 8, 8), "tick"); rm.commit(d, fb);
+    CHECK(d.log[2].mode == RefreshMode::FullMono);
+    rm.invalidate(Rect(0, 0, 8, 8), "tick"); rm.commit(d, fb);
+    CHECK(d.log[3].mode == RefreshMode::Partial);
 }
 
 int main() {

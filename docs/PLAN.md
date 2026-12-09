@@ -111,7 +111,8 @@ and button press is logged.
 - [x] Font pipeline: `tools/gen_fonts.py` turns Inter into C++ glyph tables.
 - [x] `RefreshManager`: merges dirty rectangles, aligns to 8 px, counts ghosting, forces a full
       refresh when due.
-- [ ] Sticky implementation of `DisplayDriver` (needs phase 0 answers).
+- [x] Sticky implementation of `DisplayDriver` (Seeed_GFX2, rotation 1, black and white).
+- [x] Black-and-white UI: greys drawn as dot patterns, solid text, 1-bit thumbnails.
 
 Done when: the Clock "Classic" face and the status pill look the same in the browser simulator and
 on the Sticky, and the stats panel shows the minute tick as one small partial refresh.
@@ -128,7 +129,7 @@ on the Sticky, and the stats panel shows the minute tick as one small partial re
 - [x] Refresh model matching the Sticky: partial (black and white), full black and white, full grey.
 - [x] Unit tests for the refresh manager, gestures and buttons.
 - [ ] Button 1 hold: voice assistant entry point (recording screen in phase 4).
-- [ ] Touch and buttons wired on the Sticky (needs phase 0).
+- [x] Touch and buttons wired on the Sticky (GT911, GPIO 4/5/6); battery from the BQ27220.
 
 Done when: every app and design can be reached by touch alone and by buttons alone, in the
 simulator and on the Sticky.

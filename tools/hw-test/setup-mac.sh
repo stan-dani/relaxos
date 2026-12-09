@@ -6,6 +6,7 @@
 #   1. Connect the Sticky with a USB-C cable.
 #   2. In Terminal:  bash setup-mac.sh          (the full hardware test)
 #                or: bash setup-mac.sh screen   (the short screen check: orientation and grey)
+#                or: bash setup-mac.sh os       (RelaxOS itself, from the relaxos folder)
 #   3. Follow the prompts on the Sticky's screen and in Terminal.
 set -euo pipefail
 
@@ -13,6 +14,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TOOLS="$HERE/.tools"
 SKETCH="$HERE/relaxos_hw_test"
 [ "${1:-}" = "screen" ] && SKETCH="$HERE/relaxos_screen_check"
+[ "${1:-}" = "os" ] && SKETCH="$HERE/relaxos"
 RESULTS="$HERE/results.txt"
 CLI_VERSION="1.3.1"
 FQBN="esp32:esp32:XIAO_ESP32S3:PSRAM=opi"   # Seeed's Sticky guide: board XIAO_ESP32S3, OPI PSRAM
@@ -85,8 +87,12 @@ fi
 say "5/5  Flashing the Sticky on $PORT"
 A upload --fqbn "$FQBN" -p "$PORT" "$SKETCH"
 
-say "Test running. Follow the prompts (on the screen and below)."
-echo "When you see '=== END ===', press Ctrl+C. Everything is saved to: $RESULTS"
+if [ "${1:-}" = "os" ]; then
+    say "RelaxOS is running on the Sticky. Its log is below (Ctrl+C to stop; the Sticky keeps running)."
+else
+    say "Test running. Follow the prompts (on the screen and below)."
+    echo "When you see '=== END ===', press Ctrl+C. Everything is saved to: $RESULTS"
+fi
 echo
 sleep 2
 A monitor -p "$PORT" -c baudrate=115200 | tee "$RESULTS"

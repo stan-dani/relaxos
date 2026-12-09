@@ -75,7 +75,7 @@
         <button class="hw-button" data-button="3" aria-label="Button 3: app, next; hold for back (key 3)"><span>3</span></button>
       </div>
     </div>
-    <div class="device-label">reTerminal Sticky · 480 × 800 · phase 2</div>
+    <div class="device-label">reTerminal Sticky · 480 × 800 · black and white</div>
   </div>
 
   <div class="panel">
@@ -113,7 +113,7 @@
       <div class="keys"><b>1</b> select (in the dock if button 2 was used in the last 2 s) · hold: voice assistant<br>
         <b>2</b> dock: next app, in a loop<br><b>3</b> app: next, in a loop · hold: back<br>
         Screen: tap, swipe left/right to page, swipe up to go back, swipe in from the left edge for the dock.<br>
-        Refresh times are estimates until the phase 0 hardware test measures them.</div>
+        Refresh times are the ones measured on the Sticky. The UI is black and white: the Sticky's fast refresh cannot show grey.</div>
     </section>
 
     <section class="card">
@@ -132,8 +132,10 @@
 const WASM_BASE64 = '__RELAXOS_WASM_BASE64__';
 const MODES = ['partial', 'full b/w', 'full grey'];
 const MODE_CLASS = { partial: 'partial', 'full b/w': 'fullmono', 'full grey': 'fullgrey' };
-// ms; estimates for the Sticky's SSD1677/SSD2677 panel until the phase 0 hardware test measures them
-const DURATION = { partial: 400, 'full b/w': 1600, 'full grey': 2800 };
+// ms, measured on the Sticky (SSD1677) in the phase 0 test: a partial takes 0.84 s for a small
+// window and 1.07 s for the whole screen.
+const DURATION = { partial: 840, 'full b/w': 2160, 'full grey': 2720 };
+const duration = (e) => e.mode === 'partial' ? Math.round(840 + 230 * e.w * e.h / (W * H)) : DURATION[e.mode];
 const INK = [24, 24, 26], PAPER = [238, 236, 230];         // how the four grey levels look on the panel
 
 const $ = (id) => document.getElementById(id);
@@ -200,9 +202,9 @@ function playNext() {
   if (e.mode !== 'partial' && timing) {
     // A full refresh drives every pixel through black and white before the new image.
     const steps = [() => fillRegion(e, 'invert'), () => fillRegion(e, 0), () => fillRegion(e, 255), () => apply(e)];
-    steps.forEach((fn, i) => setTimeout(() => { fn(); paint(); if (i === steps.length - 1) playNext(); }, i * DURATION[e.mode] / 4));
+    steps.forEach((fn, i) => setTimeout(() => { fn(); paint(); if (i === steps.length - 1) playNext(); }, i * duration(e) / 4));
   } else {
-    setTimeout(() => { apply(e); paint(); playNext(); }, timing ? DURATION[e.mode] : 0);
+    setTimeout(() => { apply(e); paint(); playNext(); }, timing ? duration(e) : 0);
   }
 }
 

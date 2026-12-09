@@ -1,6 +1,10 @@
-// Renderer: draws into an 8-bit framebuffer that only ever holds the four panel grey levels.
-// Shapes are drawn without anti-aliasing (as a 1-bit panel shows them); text uses the fonts'
-// 4 coverage levels, blended and snapped back to the four greys.
+// Renderer: draws into an 8-bit framebuffer.
+// Black-and-white mode (the default, `Canvas::mono`): the framebuffer only holds black (0) and
+// white (255). The Sticky's fast partial refresh is black and white, and a partial refresh after a
+// grey one scrambles the panel, so the UI never uses real grey. The two greys become dot patterns:
+// kDim = 3 of 4 pixels black, kSoft = 1 of 4 black. Text is solid: coverage of half or more draws
+// the pixel, in black (or white for kPaper text).
+// Grey mode (mono = false): the four panel grey levels, text blended and snapped to them.
 #pragma once
 #include "../core/types.h"
 #include "font.h"
@@ -21,8 +25,17 @@ public:
     void clear(uint8_t c);
     void fillRect(const Rect& r, uint8_t c);
     void plot(int x, int y, uint8_t c) {
-        if (clip_.contains(x, y)) px_[y * w_ + x] = c;
+        if (clip_.contains(x, y)) px_[y * w_ + x] = mono ? shade(x, y, c) : c;
     }
+    // The colour a pixel gets in black-and-white mode: greys become fixed dot patterns.
+    static uint8_t shade(int x, int y, uint8_t c) {
+        if (c == kInk || c == kPaper) return c;
+        bool corner = !(x & 1) && !(y & 1);  // one pixel in every 2x2 block
+        if (c == kDim) return corner ? kPaper : kInk;
+        if (c == kSoft) return corner ? kInk : kPaper;
+        return c < 128 ? kInk : kPaper;
+    }
+    static bool mono;
     uint8_t get(int x, int y) const { return px_[y * w_ + x]; }
 
     // Rounded rectangles; float geometry so the designs' half-pixel values carry over.

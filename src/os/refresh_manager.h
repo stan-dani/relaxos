@@ -27,6 +27,8 @@ public:
     Rect pendingRegion() const { return full_ ? screen() : dirty_; }
 
     // Push pending changes to the panel. A full refresh uses FullGray only when the frame holds grey.
+    // After a grey refresh the next one is always full: on the Sticky a partial refresh after grey
+    // scrambles the whole panel (phase 0 test).
     bool commit(DisplayDriver& display, const uint8_t* framebuffer);
 
     // Stats (shown in the simulator).
@@ -47,6 +49,7 @@ private:
     int screenW_ = kScreenW, screenH_ = kScreenH;
     Rect dirty_;
     bool full_ = false;
+    bool panelHasGray_ = false;  // the last full refresh was grey: the next refresh must be full
     const char* reason_ = nullptr;
     const char* fullReason_ = nullptr;
     float ghost_ = 0;

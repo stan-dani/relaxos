@@ -30,6 +30,7 @@ void RefreshManager::requestFull(const char* reason) {
 bool RefreshManager::commit(DisplayDriver& display, const uint8_t* fb) {
     if (!pending()) return false;
 
+    if (!full_ && panelHasGray_) requestFull("leaving a grey screen");
     if (!full_) {
         Rect region = align(dirty_, policy_.alignX, screenW_, screenH_);
         float next = ghost_ + (float)region.area() / (float)screen().area();
@@ -46,6 +47,7 @@ bool RefreshManager::commit(DisplayDriver& display, const uint8_t* fb) {
     if (full_) {
         RefreshMode mode = hasGray(fb, screen().area()) ? RefreshMode::FullGray : RefreshMode::FullMono;
         display.flush(fb, screen(), mode, fullReason_ ? fullReason_ : "full refresh");
+        panelHasGray_ = mode == RefreshMode::FullGray;
         ghost_ = 0;
         partialsSinceFull_ = 0;
         fullCount_++;

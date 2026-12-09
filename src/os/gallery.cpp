@@ -85,13 +85,13 @@ void GalleryApp::drawList(Canvas& c, Context& ctx) {
     }
 }
 
-// Draw the design full size into the scratch buffer, then shrink it 0.3x with an ordered dither,
-// so the thumbnail keeps the design's greys as the panel can show them.
+// Draw the design full size into the scratch buffer, then shrink it 0.3x with an ordered 4x4 dither
+// to black and white, so the thumbnail survives the panel's fast black-and-white refresh.
 void GalleryApp::drawThumbnail(Canvas& c, Context& ctx, int i, const Rect& box) {
     Canvas& s = ctx.scratch();
     s.clear(kPaper);
     drawItem(s, i, ctx.time());
-    static const int bayer[4] = {0, 2, 3, 1};
+    static const uint8_t bayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     for (int ty = 0; ty < box.h; ty++)
         for (int tx = 0; tx < box.w; tx++) {
             int sx0 = tx * kScreenW / box.w, sx1 = (tx + 1) * kScreenW / box.w;
@@ -100,9 +100,8 @@ void GalleryApp::drawThumbnail(Canvas& c, Context& ctx, int i, const Rect& box) 
             for (int y = sy0; y < sy1; y++)
                 for (int x = sx0; x < sx1; x++) { sum += s.get(x, y); n++; }
             int avg = n ? sum / n : 255;
-            int level = (avg * 3 + bayer[(ty & 1) * 2 + (tx & 1)] * 64) / 255;  // 0..3 with dither
-            if (level > 3) level = 3;
-            c.plot(box.x + tx, box.y + ty, (uint8_t)(level * 85));
+            int threshold = bayer[(ty & 3) * 4 + (tx & 3)] * 16 + 8;
+            c.plot(box.x + tx, box.y + ty, avg < threshold ? kInk : kPaper);
         }
     c.strokeRoundRect(box.x - 0.5f, box.y - 0.5f, box.w + 1.0f, box.h + 1.0f, 10, 1.5f, kSoft);
 }

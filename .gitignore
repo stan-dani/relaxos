@@ -3,3 +3,4 @@ dist/
 .pio/
 src/gen/
 __pycache__/
+firmware/relaxos/src/

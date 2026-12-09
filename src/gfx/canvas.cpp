@@ -4,15 +4,18 @@
 
 namespace relax {
 
+bool Canvas::mono = true;
+
 void Canvas::clear(uint8_t c) {
-    for (int i = 0; i < w_ * h_; i++) px_[i] = c;
+    for (int y = 0; y < h_; y++)
+        for (int x = 0; x < w_; x++) px_[y * w_ + x] = mono ? shade(x, y, c) : c;
 }
 
 void Canvas::fillRect(const Rect& r, uint8_t c) {
     Rect a = r.intersect(clip_);
     for (int y = a.y; y < a.bottom(); y++) {
         uint8_t* row = px_ + y * w_;
-        for (int x = a.x; x < a.right(); x++) row[x] = c;
+        for (int x = a.x; x < a.right(); x++) row[x] = mono ? shade(x, y, c) : c;
     }
 }
 
@@ -150,7 +153,8 @@ int Canvas::text(const Font& f, int x, int baseline, const char* s, uint8_t c, f
                 int px = gx + xx, py = gy + y;
                 if (!clip_.contains(px, py)) continue;
                 uint8_t& dst = px_[py * w_ + px];
-                dst = a == 3 ? c : snap(dst + (c - dst) * a / 3);
+                if (mono) { if (a >= 2) dst = c == kPaper ? kPaper : kInk; }
+                else dst = a == 3 ? c : snap(dst + (c - dst) * a / 3);
             }
         pen += g->advance + tracking;
     }
