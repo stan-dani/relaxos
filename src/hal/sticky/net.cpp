@@ -42,6 +42,7 @@ bool fetchWeather() {
                  "&timezone=auto&forecast_days=5&forecast_hours=9";
     HTTPClient http;
     http.setTimeout(8000);
+    http.useHTTP10(true);  // a plain (not chunked) reply, so the JSON can be read straight from the stream
     if (!http.begin(url)) return false;
     int code = http.GET();
     if (code != 200) {
