@@ -4,7 +4,7 @@ A calm, e-ink-first operating system for the Seeed reTerminal Sticky (ESP32-S3, 
 touch e-paper). Six apps (Clock, Photos, Notes, To-do, Calendar, Weather) share one pattern: a
 list of designs, then one design full screen. See [docs/PLAN.md](docs/PLAN.md).
 
-**Status: phase 1 (core and browser simulator).** The core draws the Clock "Classic" face and the
+**Status: phase 2 (navigation and app framework) in the simulator.** The core draws the Clock "Classic" face and the
 status pill; the RefreshManager turns every change into the smallest refresh that covers it. The
 Sticky's display driver waits on phase 0 (hardware bring-up).
 
@@ -21,8 +21,8 @@ open dist/index.html    # any browser, no server needed
 ```
 
 Controls: click or drag on the screen (touch), the three buttons on the right edge (near the top) or keys <kbd>1</kbd>–<kbd>3</kbd>, <kbd>M</kbd> for
-+1 minute, <kbd>F</kbd> for a full refresh, a battery slider. In phase 1 input is recorded and
-shown; gestures and navigation arrive in phase 2.
++1 minute, <kbd>F</kbd> for a full refresh, a battery slider. Button 1 selects (hold: voice
+assistant), button 2 loops through the dock, button 3 loops through the open app (hold: back).
 
 ## Tests
 
@@ -37,7 +37,8 @@ node tools/snapshot.mjs build/relaxos.wasm out.pgm 14:33   # render headless, pr
 src/core/       types, float math, text helpers (no STL, no heap)
 src/hal/        DisplayDriver interface; web/ = simulator exports, sticky/ = device (phase 0 stub)
 src/gfx/        canvas renderer, bitmap fonts, line icons
-src/os/         RefreshManager, status pill, phase-1 system shell
+src/os/         System, InputManager, RefreshManager, GalleryApp, dock, status pill
+src/apps/       Clock (three faces) and the other five apps
 src/apps/clock/ Classic face
 tools/          font generator, wasm inliner, headless snapshot
 web/            simulator page

@@ -15,7 +15,9 @@ In v1:
 
 - The canvas design: Inter-based UI, status pill floating top right, hidden overlay dock on the
   left edge, list (2×2 cards) and full-screen views per app.
-- Gestures (swipe left/right, swipe down, left-edge swipe) and hardware buttons for every action.
+- Gestures (swipe left/right, swipe down, left-edge swipe) and the three hardware buttons (see
+  "Buttons") for every action.
+- A voice assistant on a long press of button 1, using a speech-to-text service chosen in Settings.
 - A refresh manager that picks partial or full refresh and keeps ghosting under control.
 - Deep sleep between updates, waking on touch, button or timer.
 - Data: local notes and lists, photos from storage, weather from a public API, calendar from an
@@ -28,8 +30,18 @@ Not in v1: runtime-loaded apps, landscape layouts, writing notes on the device.
 ESP32-S3R8 (8 MB PSRAM), 3.97" 800×480 touch e-paper, Wi-Fi 2.4 GHz, Bluetooth 5.0, 750 mAh,
 temperature/humidity sensor, accelerometer, three buttons (on the right edge, near the top, in phone position), microphone.
 
-To confirm in phase 0: display controller and its partial-refresh modes, touch controller and its
-wake interrupt, the three buttons' GPIOs and which can wake from deep sleep, flash size.
+Known from Seeed's documentation and the Seeed_GFX2 library: display controller SSD1677 or
+SSD2677 (detected at start); partial refresh is black and white only, 4-level grey needs a full
+refresh; GT911 touch (I2C SDA 3, SCL 2, INT 21); buttons on GPIO 5, 4 and 6 (active low), of which
+only GPIO 4 is documented as a deep-sleep wake source; BQ27220 battery gauge, PCF8563 clock,
+SHT40 sensor, LSM6DS3TR-C accelerometer.
+
+To confirm in phase 0 (`tools/hw-test`): real refresh times, whether grey survives later partial
+refreshes, which GPIO is the top, middle and bottom button, whether touch or the other buttons can
+wake from sleep.
+
+Design consequence: in areas updated with a partial refresh, grey text and hairlines show as black
+or white until the next full refresh. The simulator shows this.
 
 ## Architecture
 
@@ -59,6 +71,19 @@ the panel updates.
 | Data in | Open-Meteo, ICS link, the Sticky's own web page |
 | Simulator | The same C++ compiled to WebAssembly with clang, running in the browser |
 
+## Buttons
+
+The three buttons sit on the right edge near the top (phone position), numbered from the top.
+
+| Button | Click | Hold |
+| --- | --- | --- |
+| 1 | Select: in the dock if button 2 was used in the last 2 s, otherwise in the open app | Voice assistant |
+| 2 | Dock: next app, in a loop (the first click opens the dock) | Same as click |
+| 3 | Open app: next item, in a loop, if the app needs it | Back (full screen to list) |
+
+A dock opened with button 2 closes by itself after 2 s without another press. The map is one table
+in `src/os/input.cpp`.
+
 ## Phases
 
 ### Phase 0 – Hardware bring-up
@@ -84,14 +109,30 @@ Done when: the Clock "Classic" face and the status pill look the same in the bro
 on the Sticky, and the stats panel shows the minute tick as one small partial refresh.
 
 ### Phase 2 – Input, navigation, app framework
-InputManager (gestures, button short/long/double), `App` interface, AppManager, GalleryApp,
-overlay dock and status pill as system layers.
+- [x] InputManager: tap, swipes, left-edge swipe; button click and hold (600 ms) with the button
+      map above.
+- [x] `App` interface and System (app switching, dock, status pill as overlay layers).
+- [x] GalleryApp: 2×2 list with thumbnails, full-screen view, paging, back to the list.
+- [x] Dock: left-edge swipe or button 2; button 2 loops through apps, button 1 selects, closes
+      after 2 s.
+- [x] Clock with three faces (Classic, Analog, Words); the other five apps as placeholders with
+      their design lists.
+- [x] Refresh model matching the Sticky: partial (black and white), full black and white, full grey.
+- [x] Unit tests for the refresh manager, gestures and buttons.
+- [ ] Button 1 hold: voice assistant entry point (recording screen in phase 4).
+- [ ] Touch and buttons wired on the Sticky (needs phase 0).
+
+Done when: every app and design can be reached by touch alone and by buttons alone, in the
+simulator and on the Sticky.
 
 ### Phase 3 – The six apps with local data
 ### Phase 4 – Connectivity and data
+Includes the voice assistant: hold button 1 to record with the Sticky's microphone, the audio goes
+to a speech-to-text service, and the text is used by the open app (a note, a to-do item). The
+service and its key are set in a Settings page (the Sticky's web page first).
 ### Phase 5 – Power and polish
 ### Later
-Landscape layouts, runtime apps, voice notes, OTA updates.
+Landscape layouts, runtime apps, OTA updates.
 
 ## Decisions taken
 
@@ -100,3 +141,5 @@ Landscape layouts, runtime apps, voice notes, OTA updates.
 - Notes and lists: the Sticky's own web page first, other connections after v1.
 - Photos: web-page uploads are enough for v1.
 - Landscape: not in v1.
+- Buttons: button 1 selects (hold: voice assistant), button 2 loops through the dock, button 3
+  loops through the open app (hold: back).

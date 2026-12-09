@@ -9,13 +9,17 @@ Rect RefreshManager::align(const Rect& r, int a, int screenW, int screenH) {
     return Rect(x0, r.y, x1 - x0, r.h).intersect(Rect(0, 0, screenW, screenH));
 }
 
-void RefreshManager::invalidate(const Rect& r, RefreshMode mode, const char* reason) {
-    if (mode == RefreshMode::Full) { requestFull(reason); return; }
+bool RefreshManager::hasGray(const uint8_t* fb, int count) {
+    for (int i = 0; i < count; i++)
+        if (fb[i] != kInk && fb[i] != kPaper) return true;
+    return false;
+}
+
+void RefreshManager::invalidate(const Rect& r, const char* reason) {
     Rect clipped = r.intersect(screen());
     if (clipped.empty()) return;
     if (dirty_.empty()) reason_ = reason;
     dirty_ = dirty_.unite(clipped);
-    if (mode > mode_) mode_ = mode;
 }
 
 void RefreshManager::requestFull(const char* reason) {
@@ -28,26 +32,25 @@ bool RefreshManager::commit(DisplayDriver& display, const uint8_t* fb) {
 
     if (!full_) {
         Rect region = align(dirty_, policy_.alignX, screenW_, screenH_);
-        float weight = mode_ == RefreshMode::Fast ? policy_.fastGhostWeight : policy_.qualityGhostWeight;
-        float next = ghost_ + weight * (float)region.area() / (float)screen().area();
-        // This partial would cross a limit: do the full refresh now instead.
+        float next = ghost_ + (float)region.area() / (float)screen().area();
+        // A partial that would cross a limit becomes the full refresh instead.
         if (partialsSinceFull_ + 1 > policy_.maxPartialsBeforeFull) requestFull("partial limit reached");
         else if (next > policy_.ghostBudgetScreens) requestFull("ghosting budget");
         else {
-            display.flush(fb, region, mode_, reason_ ? reason_ : "update");
+            display.flush(fb, region, RefreshMode::Partial, reason_ ? reason_ : "update");
             ghost_ = next;
             partialsSinceFull_++;
             partialCount_++;
         }
     }
     if (full_) {
-        display.flush(fb, screen(), RefreshMode::Full, fullReason_ ? fullReason_ : "full refresh");
+        RefreshMode mode = hasGray(fb, screen().area()) ? RefreshMode::FullGray : RefreshMode::FullMono;
+        display.flush(fb, screen(), mode, fullReason_ ? fullReason_ : "full refresh");
         ghost_ = 0;
         partialsSinceFull_ = 0;
         fullCount_++;
     }
     dirty_ = Rect();
-    mode_ = RefreshMode::Fast;
     full_ = false;
     reason_ = fullReason_ = nullptr;
     return true;

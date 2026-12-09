@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root { --ink: #141414; --dim: #6b6b6b; --line: #dcdcdc; --paper: #ffffff; --bg: #f3f3f1;
-          --fast: #c2410c; --quality: #1d4ed8; --full: #15803d; }
+          --partial: #c2410c; --fullmono: #1d4ed8; --fullgrey: #15803d; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 Inter, system-ui, sans-serif; }
   .wrap { display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; align-items: flex-start; padding: 28px 20px 40px; }
@@ -52,7 +52,7 @@
   .log li:first-child { border-top: none; }
   .log .t { color: var(--dim); font-variant-numeric: tabular-nums; }
   .chip { font-size: 12px; font-weight: 700; border-radius: 8px; padding: 2px 7px; color: #fff; text-align: center; }
-  .chip.fast { background: var(--fast); } .chip.quality { background: var(--quality); } .chip.full { background: var(--full); }
+  .chip.partial { background: var(--partial); } .chip.fullmono { background: var(--fullmono); } .chip.fullgrey { background: var(--fullgrey); }
   .log .what small { display: block; color: var(--dim); font-size: 12.5px; }
   .empty { color: var(--dim); font-size: 14px; }
   .input-line { font-size: 14px; }
@@ -70,12 +70,12 @@
         <canvas id="regions" width="480" height="800" aria-hidden="true"></canvas>
       </div>
       <div class="hw-buttons">
-        <button class="hw-button" data-button="1" aria-label="Button 1 (key 1)"><span>1</span></button>
-        <button class="hw-button" data-button="2" aria-label="Button 2 (key 2)"><span>2</span></button>
-        <button class="hw-button" data-button="3" aria-label="Button 3 (key 3)"><span>3</span></button>
+        <button class="hw-button" data-button="1" aria-label="Button 1: select, hold for voice (key 1)"><span>1</span></button>
+        <button class="hw-button" data-button="2" aria-label="Button 2: dock, next app (key 2)"><span>2</span></button>
+        <button class="hw-button" data-button="3" aria-label="Button 3: app, next; hold for back (key 3)"><span>3</span></button>
       </div>
     </div>
-    <div class="device-label">reTerminal Sticky · 480 × 800 · phase 1</div>
+    <div class="device-label">reTerminal Sticky · 480 × 800 · phase 2</div>
   </div>
 
   <div class="panel">
@@ -110,12 +110,15 @@
         <label>Battery <input type="range" id="battery" min="0" max="100" value="82"> <span id="batteryVal">82%</span></label>
       </div>
       <div class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> buttons · <kbd>M</kbd> +1 minute · <kbd>F</kbd> full refresh</div>
+      <div class="keys"><b>1</b> select (in the dock if button 2 was used in the last 2 s) · hold: voice assistant<br>
+        <b>2</b> dock: next app, in a loop<br><b>3</b> app: next, in a loop · hold: back<br>
+        Screen: tap, swipe left/right to page, swipe down to go back, swipe in from the left edge for the dock.<br>
+        Refresh times are estimates until the phase 0 hardware test measures them.</div>
     </section>
 
     <section class="card">
       <h2>Input</h2>
-      <div class="input-line" id="inputLine">Nothing yet. Click or drag on the screen, or press one of the three buttons.
-        <small>Phase 1 records input only; gestures and navigation arrive in phase 2.</small></div>
+      <div class="input-line" id="inputLine">Nothing yet. Click or drag on the screen, or press one of the three buttons.</div>
     </section>
 
     <section class="card">
@@ -127,8 +130,10 @@
 
 <script>
 const WASM_BASE64 = '__RELAXOS_WASM_BASE64__';
-const MODES = ['fast', 'quality', 'full'];
-const DURATION = { fast: 120, quality: 320, full: 680 };   // ms; typical for small e-paper panels
+const MODES = ['partial', 'full b/w', 'full grey'];
+const MODE_CLASS = { partial: 'partial', 'full b/w': 'fullmono', 'full grey': 'fullgrey' };
+// ms; estimates for the Sticky's SSD1677/SSD2677 panel until the phase 0 hardware test measures them
+const DURATION = { partial: 400, 'full b/w': 1600, 'full grey': 2800 };
 const INK = [24, 24, 26], PAPER = [238, 236, 230];         // how the four grey levels look on the panel
 
 const $ = (id) => document.getElementById(id);
@@ -178,7 +183,7 @@ function pump() {
     for (let row = 0; row < eh; row++) pixels.set(fb.subarray((ey + row) * W + ex, (ey + row) * W + ex + ew), row * ew);
     const e = { x: ex, y: ey, w: ew, h: eh, mode: MODES[mode], reason: cstr(reasonPtr), pixels, at: now() };
     queue.push(e);
-    if (e.mode === 'full') fullTotal++; else partialTotal++;
+    if (e.mode !== 'partial') fullTotal++; else partialTotal++;
     addLog(e);
   }
   x.relax_events_clear();
@@ -192,10 +197,10 @@ function playNext() {
   busy = true;
   const timing = $('einkTiming').checked;
   if ($('showRegions').checked) flashRegion(e);
-  if (e.mode === 'full' && timing) {
+  if (e.mode !== 'partial' && timing) {
     // A full refresh drives every pixel through black and white before the new image.
     const steps = [() => fillRegion(e, 'invert'), () => fillRegion(e, 0), () => fillRegion(e, 255), () => apply(e)];
-    steps.forEach((fn, i) => setTimeout(() => { fn(); paint(); if (i === steps.length - 1) playNext(); }, i * DURATION.full / 4));
+    steps.forEach((fn, i) => setTimeout(() => { fn(); paint(); if (i === steps.length - 1) playNext(); }, i * DURATION[e.mode] / 4));
   } else {
     setTimeout(() => { apply(e); paint(); playNext(); }, timing ? DURATION[e.mode] : 0);
   }
@@ -209,15 +214,16 @@ function fillRegion(e, how) {
   }
 }
 
-// Partial updates leave a trace where pixels went from dark to light; fast (1-bit) updates more so.
+// On the Sticky only a full refresh can show grey: partial and full b/w refreshes are 1-bit, so
+// greys collapse to black or white. Partial refreshes leave a trace where pixels went from dark to light.
 function apply(e) {
-  const full = e.mode === 'full', fast = e.mode === 'fast';
+  const partial = e.mode === 'partial', grey = e.mode === 'full grey';
   for (let r = 0; r < e.h; r++) for (let c = 0; c < e.w; c++) {
     const i = (e.y + r) * W + e.x + c;
     let v = e.pixels[r * e.w + c];
-    if (fast) v = v >= 128 ? 255 : 0;  // fast mode is 1-bit: greys collapse to black or white
-    if (full) ghost[i] = 0;
-    else if (v > panel[i]) ghost[i] = Math.min(0.45, ghost[i] + (fast ? 0.14 : 0.06) * (v - panel[i]) / 255);
+    if (!grey) v = v >= 128 ? 255 : 0;
+    if (!partial) ghost[i] = 0;
+    else if (v > panel[i]) ghost[i] = Math.min(0.45, ghost[i] + 0.1 * (v - panel[i]) / 255);
     panel[i] = v;
   }
 }
@@ -234,7 +240,7 @@ function paint() {
   sctx.putImageData(img, 0, 0);
 }
 
-const MODE_COLOR = { fast: '#c2410c', quality: '#1d4ed8', full: '#15803d' };
+const MODE_COLOR = { partial: '#c2410c', 'full b/w': '#1d4ed8', 'full grey': '#15803d' };
 function flashRegion(e) {
   rctx.clearRect(0, 0, W, H);
   rctx.strokeStyle = MODE_COLOR[e.mode];
@@ -252,7 +258,7 @@ function addLog(e) {
   $('log').innerHTML = logItems.map((it) => {
     const pct = (it.w * it.h / (W * H) * 100).toFixed(1);
     const t = `${pad(it.at.getHours())}:${pad(it.at.getMinutes())}:${pad(it.at.getSeconds())}`;
-    return `<li><span class="t">${t}</span><span class="chip ${it.mode}">${it.mode}</span>` +
+    return `<li><span class="t">${t}</span><span class="chip ${MODE_CLASS[it.mode]}">${it.mode}</span>` +
            `<span class="what">${escapeHtml(it.reason)}<small>${it.w} × ${it.h} px at ${it.x}, ${it.y} · ${pct}% of screen</small></span></li>`;
   }).join('');
 }
@@ -270,29 +276,30 @@ function updateStats() {
   $('limitBar').style.width = (partials / limit * 100) + '%';
 }
 
-// Input: mouse/touch on the screen and the three buttons (right edge, near the top) go straight to the core.
-// Buttons send their number (1-3) in the x field.
-const KIND = { touchDown: 1, touchMove: 2, touchUp: 3, buttonDown: 4, buttonUp: 5 };
+// Input: mouse/touch on the screen and the three buttons (right edge, near the top) go straight to the core,
+// with the page's clock in ms. A timer ticks the core so a held button becomes a long press.
+const KIND = { touchDown: 1, touchMove: 2, touchUp: 3 };
+const ms = () => Math.round(performance.now());
 let pointerDown = false, downAt = null;
 function toScreen(ev) {
   const r = screen.getBoundingClientRect();
   return [Math.round((ev.clientX - r.left) / r.width * W), Math.round((ev.clientY - r.top) / r.height * H)];
 }
-function sendInput(kind, px, py, text) {
+function showInput(text) {
   if (!x) return;
-  x.relax_input(KIND[kind], px, py);
-  $('inputLine').innerHTML = `${text}<small>Phase 1 records input only; gestures and navigation arrive in phase 2.</small>`;
-  pump();
+  const action = cstr(x.relax_last_action());
+  $('inputLine').innerHTML = `${escapeHtml(text)}<small>Core action: ${escapeHtml(action)}${x.relax_dock_open() ? ' · dock open' : ''}</small>`;
 }
 screen.addEventListener('pointerdown', (ev) => {
+  if (!x) return;
   pointerDown = true; screen.setPointerCapture(ev.pointerId);
   const [px, py] = toScreen(ev); downAt = [px, py];
-  sendInput('touchDown', px, py, `Touch down at ${px}, ${py}`);
+  x.relax_touch(KIND.touchDown, px, py, ms());
 });
 screen.addEventListener('pointermove', (ev) => {
   if (!pointerDown) return;
   const [px, py] = toScreen(ev);
-  x && x.relax_input(KIND.touchMove, px, py);
+  x.relax_touch(KIND.touchMove, px, py, ms());
 });
 screen.addEventListener('pointerup', (ev) => {
   if (!pointerDown) return;
@@ -300,28 +307,41 @@ screen.addEventListener('pointerup', (ev) => {
   const [px, py] = toScreen(ev);
   const dx = px - downAt[0], dy = py - downAt[1];
   const moved = Math.hypot(dx, dy) > 12;
-  sendInput('touchUp', px, py, moved ? `Drag from ${downAt[0]}, ${downAt[1]} to ${px}, ${py} (${dx > 0 ? '+' : ''}${dx}, ${dy > 0 ? '+' : ''}${dy})` : `Tap at ${px}, ${py}`);
+  x.relax_touch(KIND.touchUp, px, py, ms());
+  showInput(moved ? `Drag from ${downAt[0]}, ${downAt[1]} to ${px}, ${py}` : `Tap at ${px}, ${py}`);
+  pump();
 });
 
 const buttonDownAt = {};
 function buttonEl(n) { return document.querySelector(`.hw-button[data-button="${n}"]`); }
 function buttonDown(n) {
-  if (buttonDownAt[n]) return;
+  if (!x || buttonDownAt[n]) return;
   buttonDownAt[n] = performance.now();
   buttonEl(n).classList.add('down');
-  sendInput('buttonDown', n, 0, `Button ${n} pressed`);
+  x.relax_button(n - 1, 1, ms());
+  pump();
 }
 function buttonUp(n) {
-  if (!buttonDownAt[n]) return;
+  if (!x || !buttonDownAt[n]) return;
   const held = Math.round(performance.now() - buttonDownAt[n]);
   buttonDownAt[n] = 0;
   buttonEl(n).classList.remove('down');
-  sendInput('buttonUp', n, 0, `Button ${n} released after ${held} ms`);
+  x.relax_button(n - 1, 0, ms());
+  showInput(`Button ${n} ${held >= 600 ? 'held' : 'clicked'} (${held} ms)`);
+  pump();
 }
 document.querySelectorAll('.hw-button').forEach((b) => {
   b.addEventListener('pointerdown', () => buttonDown(+b.dataset.button));
 });
 window.addEventListener('pointerup', () => [1, 2, 3].forEach(buttonUp));
+let lastAction = '';
+setInterval(() => {
+  if (!x) return;
+  x.relax_tick(ms());
+  const a = cstr(x.relax_last_action());
+  if (a !== lastAction) { lastAction = a; const held = [1, 2, 3].find((n) => buttonDownAt[n]); if (held) showInput(`Button ${held} held`); }
+  pump();
+}, 50);
 
 // Controls
 $('plusMinute').onclick = () => { minuteOffset++; pushTime(); pump(); };

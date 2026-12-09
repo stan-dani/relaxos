@@ -7,8 +7,7 @@ cd "$(dirname "$0")"
 python3 tools/gen_fonts.py
 mkdir -p build dist
 
-SOURCES="src/hal/web/web_main.cpp src/os/system.cpp src/os/refresh_manager.cpp src/os/status_pill.cpp
-         src/gfx/canvas.cpp src/gfx/icons.cpp src/apps/clock/classic_face.cpp src/gen/fonts.cpp"
+SOURCES="src/hal/web/web_main.cpp $(find src/os src/gfx src/apps -name '*.cpp' | sort | tr '\n' ' ') src/gen/fonts.cpp"
 
 ${CLANG:-clang++} --target=wasm32 -std=c++17 -O2 -DRELAX_WEB \
     -ffreestanding -fno-exceptions -fno-rtti -fno-threadsafe-statics -nostdlib \

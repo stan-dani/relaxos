@@ -1,0 +1,35 @@
+// The app contract. Apps never touch the panel: they draw into a canvas and tell the system which
+// region changed; the RefreshManager decides how it reaches the screen.
+#pragma once
+#include "../gfx/canvas.h"
+#include "../gfx/icons.h"
+#include "input.h"
+
+namespace relax {
+
+// What the system offers an app.
+class Context {
+public:
+    virtual void invalidate(const Rect& r, const char* reason) = 0;  // partial update of r
+    virtual void requestFull(const char* reason) = 0;                 // full refresh
+    virtual const Time& time() const = 0;
+    // A second 480 x 800 buffer for drawing off screen (list thumbnails).
+    virtual Canvas& scratch() = 0;
+};
+
+class App {
+public:
+    virtual const char* name() const = 0;
+    virtual Icon icon() const = 0;
+
+    // Handle an action; return true if the app used it.
+    virtual bool onEvent(Context& ctx, const InputEvent& e) = 0;
+    // Draw the whole current view (the system adds the status pill and the dock on top).
+    virtual void draw(Canvas& c, Context& ctx) = 0;
+    // Called when the minute changes; invalidate whatever shows the time.
+    virtual void onMinute(Context& ctx) { (void)ctx; }
+    // The pill shows the time, unless the app already shows it big (then it shows the battery).
+    virtual bool pillShowsTime() const { return true; }
+};
+
+}  // namespace relax

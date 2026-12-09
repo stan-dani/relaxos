@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <time.h>
 #include "../../os/system.h"
+#include "../../apps/apps.h"
 
 namespace relax {
 
@@ -29,9 +30,13 @@ static relax::System gSystem;
 
 void setup() {
     Serial.begin(115200);
-    // 384 KB: keep it in PSRAM.
+    // 384 KB each: keep them in PSRAM. The scratch buffer is for drawing gallery thumbnails.
     uint8_t* fb = (uint8_t*)ps_malloc(relax::kScreenW * relax::kScreenH);
-    gSystem.begin(gDisplay, fb);
+    uint8_t* scratch = (uint8_t*)ps_malloc(relax::kScreenW * relax::kScreenH);
+    gSystem.begin(gDisplay, fb, scratch);
+    relax::registerApps(gSystem);
+    // TODO(phase 2 on hardware): GT911 touch and the three buttons into gSystem.touch*/button*,
+    // with gSystem.tick(millis()) every ~50 ms.
 }
 
 void loop() {

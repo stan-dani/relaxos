@@ -5,22 +5,23 @@
 
 namespace relax {
 
-// How a region reaches the panel.
-//   Fast    - 1-bit partial update: quickest, leaves the most ghosting (touch feedback, dock, pill)
-//   Quality - grey-level partial update: slower, little ghosting (finished content, page turns)
-//   Full    - whole-panel flashing refresh that clears all ghosting
-enum class RefreshMode : uint8_t { Fast = 0, Quality = 1, Full = 2 };
+// How an update reaches the panel. This follows what the Sticky's controllers (SSD1677 / SSD2677)
+// can do, per Seeed's guides:
+//   Partial  - black and white only, no flash; greys in the region come out black or white
+//   FullMono - whole screen, black and white, flashes; clears ghosting
+//   FullGray - whole screen in 4 grey levels, flashes; the only way to show grey
+enum class RefreshMode : uint8_t { Partial = 0, FullMono = 1, FullGray = 2 };
 
 inline const char* refreshModeName(RefreshMode m) {
-    return m == RefreshMode::Fast ? "fast" : m == RefreshMode::Quality ? "quality" : "full";
+    return m == RefreshMode::Partial ? "partial" : m == RefreshMode::FullMono ? "full b/w" : "full grey";
 }
 
 class DisplayDriver {
 public:
     virtual int width() const = 0;
     virtual int height() const = 0;
-    // Push `region` of the framebuffer (one byte per pixel, kScreenW wide) to the panel.
-    // `reason` is a short static string for logs and the simulator's stats panel.
+    // Push `region` of the framebuffer (one byte per pixel, kScreenW wide, values kInk..kPaper).
+    // For full modes the region is the whole screen. `reason` is a short static string for logs.
     virtual void flush(const uint8_t* framebuffer, const Rect& region, RefreshMode mode, const char* reason) = 0;
 };
 

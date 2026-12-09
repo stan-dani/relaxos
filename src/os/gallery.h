@@ -1,0 +1,48 @@
+// GalleryApp: the pattern every RelaxOS app shares.
+//   List view  - title, subtitle, a 2 x 2 grid of cards, each a live 0.3-scale thumbnail of a design
+//   Full view  - one design fills the screen; swipe or buttons page through the designs
+// An app only says how many designs it has, their names, and how to draw each one full screen.
+#pragma once
+#include "app.h"
+
+namespace relax {
+
+class GalleryApp : public App {
+public:
+    bool onEvent(Context& ctx, const InputEvent& e) override;
+    void draw(Canvas& c, Context& ctx) override;
+    void onMinute(Context& ctx) override;
+
+    bool isFull() const { return full_; }
+    int current() const { return index_; }
+    int focused() const { return focus_; }
+
+    // Layout, shared with tests and the system.
+    static constexpr int kCardW = 204, kCardH = 298, kGap = 16, kLeft = 28, kGridTop = 116;
+    static Rect cardRect(int i) {
+        return Rect(kLeft + (i % 2) * (kCardW + kGap), kGridTop + (i / 2) * (kCardH + kGap), kCardW, kCardH);
+    }
+
+protected:
+    virtual const char* subtitle() const = 0;
+    virtual int itemCount() const = 0;  // up to 4 in the list
+    virtual const char* itemName(int i) const = 0;
+    virtual const char* itemMeta(int i) const { (void)i; return ""; }
+    virtual void drawItem(Canvas& c, int i, const Time& t) const = 0;
+    // Designs that show the time get redrawn every minute, only inside this region (full view).
+    virtual bool itemShowsTime(int i) const { (void)i; return false; }
+    virtual Rect itemMinuteRegion(int i) const { (void)i; return Rect(0, 0, kScreenW, kScreenH); }
+
+    bool full_ = false;
+    int index_ = 0;  // the design shown full screen
+    int focus_ = 0;  // the card the buttons point at in the list
+
+private:
+    void open(Context& ctx, int i);
+    void page(Context& ctx, int delta);
+    void moveFocus(Context& ctx, int delta);
+    void drawList(Canvas& c, Context& ctx);
+    void drawThumbnail(Canvas& c, Context& ctx, int i, const Rect& box);
+};
+
+}  // namespace relax

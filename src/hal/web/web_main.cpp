@@ -2,6 +2,7 @@
 // The page (web/simulator.html) calls these exports, reads the framebuffer, and plays back each
 // refresh event with e-ink timing, flashing and ghosting.
 #include "../../os/system.h"
+#include "../../apps/apps.h"
 
 extern "C" {
 void* memset(void* d, int c, unsigned long n) {
@@ -28,10 +29,10 @@ void __cxa_pure_virtual() {}
 namespace relax {
 namespace {
 
-// One refresh as the page sees it: 8 int32 fields, laid out for direct reading from JS.
+// One refresh as the page sees it: 8 int32 fields, read directly from JS.
 struct WebEvent {
     int32_t x, y, w, h;
-    int32_t mode;          // 0 fast, 1 quality, 2 full
+    int32_t mode;          // 0 partial, 1 full black-and-white, 2 full grey
     const char* reason;    // NUL-terminated, in wasm memory
     int32_t ghostPermille; // RefreshManager ghost estimate after this refresh, ‰ of the budget
     int32_t partialsSinceFull;
@@ -58,10 +59,10 @@ public:
 
 WebDisplay gDisplay;
 System gSystem;
-uint8_t gFramebuffer[kScreenW * kScreenH];  // zero-initialised, so it costs nothing in the binary
+uint8_t gFramebuffer[kScreenW * kScreenH];  // zero-initialised, so they cost nothing in the binary
+uint8_t gScratch[kScreenW * kScreenH];
 
 void stampStats() {
-    // The RefreshManager updates its counters after flushing; copy them onto this step's events.
     const RefreshManager& rm = gSystem.refresh();
     for (int i = 0; i < gEventCount; i++) {
         gEvents[i].ghostPermille = (int32_t)(rm.ghost() / rm.ghostBudget() * 1000);
@@ -76,7 +77,10 @@ using namespace relax;
 
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
-EXPORT(relax_init) void relax_init() { gSystem.begin(gDisplay, gFramebuffer); }
+EXPORT(relax_init) void relax_init() {
+    gSystem.begin(gDisplay, gFramebuffer, gScratch);
+    registerApps(gSystem);
+}
 
 EXPORT(relax_set_time) void relax_set_time(int h, int m, int s, int weekday, int day, int month, int year) {
     Time t;
@@ -86,7 +90,20 @@ EXPORT(relax_set_time) void relax_set_time(int h, int m, int s, int weekday, int
 
 EXPORT(relax_set_battery) void relax_set_battery(int percent) { gSystem.setBattery(percent / 100.0f); }
 EXPORT(relax_force_full) void relax_force_full() { gSystem.forceFull("forced from the simulator"); }
-EXPORT(relax_input) void relax_input(int kind, int x, int y) { gSystem.onInput((InputKind)kind, x, y); }
+
+// kind: 1 down, 2 move, 3 up. ms: the page's monotonic clock.
+EXPORT(relax_touch) void relax_touch(int kind, int x, int y, uint32_t ms) {
+    if (kind == 1) gSystem.touchDown(x, y, ms);
+    else if (kind == 2) gSystem.touchMove(x, y, ms);
+    else gSystem.touchUp(x, y, ms);
+}
+// button: 0, 1, 2 = buttons 1, 2, 3 (top to bottom on the right edge).
+EXPORT(relax_button) void relax_button(int button, int down, uint32_t ms) {
+    if (button < 0 || button > 2) return;
+    if (down) gSystem.buttonDown((Button)button, ms);
+    else gSystem.buttonUp((Button)button, ms);
+}
+EXPORT(relax_tick) void relax_tick(uint32_t ms) { gSystem.tick(ms); }
 
 // Draws and commits; returns the number of refresh events now waiting in the queue.
 EXPORT(relax_step) int relax_step() {
@@ -100,6 +117,8 @@ EXPORT(relax_events_clear) void relax_events_clear() { gEventCount = 0; }
 EXPORT(relax_framebuffer) const uint8_t* relax_framebuffer() { return gSystem.framebuffer(); }
 EXPORT(relax_width) int relax_width() { return kScreenW; }
 EXPORT(relax_height) int relax_height() { return kScreenH; }
+EXPORT(relax_last_action) const char* relax_last_action() { return gSystem.lastAction(); }
+EXPORT(relax_dock_open) int relax_dock_open() { return gSystem.dockOpen() ? 1 : 0; }
 EXPORT(relax_ghost_permille) int relax_ghost_permille() {
     return (int)(gSystem.refresh().ghost() / gSystem.refresh().ghostBudget() * 1000);
 }

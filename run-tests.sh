@@ -3,6 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p build
-${CXX:-c++} -std=c++17 -DRELAX_HOST -Wall -Wextra -o build/test_refresh_manager \
-    test/test_refresh_manager.cpp src/os/refresh_manager.cpp
+CXXFLAGS="-std=c++17 -DRELAX_HOST -Wall -Wextra"
+${CXX:-c++} $CXXFLAGS -o build/test_refresh_manager test/test_refresh_manager.cpp src/os/refresh_manager.cpp
+${CXX:-c++} $CXXFLAGS -o build/test_input test/test_input.cpp src/os/input.cpp
 ./build/test_refresh_manager
+./build/test_input

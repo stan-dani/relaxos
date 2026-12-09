@@ -15,9 +15,19 @@ TEXT = ''.join(chr(c) for c in range(32, 127)) + '°·×–’…'
 
 # (C++ name, pixel size, weight, characters)
 FONTS = [
+    ('F13_4', 13, 4, TEXT),               # card meta
+    ('F15_4', 15, 4, TEXT),               # list subtitle
     ('F15_6', 15, 6, TEXT),               # status pill
+    ('F16_4', 16, 4, TEXT),               # small body text
+    ('F17_6', 17, 6, TEXT),               # card name
     ('F18_4', 18, 4, TEXT),               # Classic face: alarm line
+    ('F18_6', 18, 6, TEXT),               # Analog face: date
+    ('F22_4', 22, 4, TEXT),               # Words face: part of day
     ('F26_5', 26, 5, TEXT),               # Classic face: date
+    ('F28_4', 28, 4, TEXT),               # Words face: "It's about"
+    ('F34_7', 34, 7, TEXT),               # list title
+    ('F38_7', 38, 7, TEXT),               # design title
+    ('F78_7', 78, 7, 'abcdefghijklmnopqrstuvwxyz ’-'),  # Words face
     ('F148_7', 148, 7, '0123456789:'),    # Classic face: time
 ]
 

@@ -1,46 +1,74 @@
-// Phase 1 system shell: owns the framebuffer and the RefreshManager, shows the Clock "Classic"
-// face with the status pill, and turns time changes into the smallest refresh that covers them.
-// Phase 2 replaces the fixed screen with the AppManager.
+// The system: owns the framebuffers, the RefreshManager, input and the apps; draws the current app,
+// then the status pill and the dock over it; turns every change into the smallest refresh.
 #pragma once
-#include "../gfx/canvas.h"
+#include "app.h"
+#include "input.h"
 #include "refresh_manager.h"
 
 namespace relax {
 
-enum class InputKind : uint8_t { None, TouchDown, TouchMove, TouchUp, ButtonDown, ButtonUp };
-
-struct InputRecord {
-    InputKind kind = InputKind::None;
-    int x = 0, y = 0;  // touch position; for buttons x = button number (1-3, left to right)
-};
-
-class System {
+class System : public Context {
 public:
-    // `framebuffer` holds kScreenW * kScreenH bytes (PSRAM on the device).
-    void begin(DisplayDriver& display, uint8_t* framebuffer);
+    static constexpr int kMaxApps = 8;
+    // A dock opened or moved with button 2 closes by itself after this long without another press;
+    // until then button 1 selects in the dock.
+    static constexpr uint32_t kDockButtonWindowMs = 2000;
+
+    // `framebuffer` and `scratch` each hold kScreenW * kScreenH bytes (PSRAM on the device).
+    void begin(DisplayDriver& display, uint8_t* framebuffer, uint8_t* scratch);
+    void addApp(App& app);
+
     void setTime(const Time& t);
     void setBattery(float level);  // 0..1
     void forceFull(const char* reason);
-    void onInput(InputKind kind, int x, int y);  // phase 1 records input; phase 2 routes it
+
+    // Raw input from the hardware layer. `ms` is a monotonic millisecond clock.
+    void touchDown(int x, int y, uint32_t ms) { now_ms_ = ms; input_.touchDown(x, y, ms); }
+    void touchMove(int x, int y, uint32_t ms) { now_ms_ = ms; input_.touchMove(x, y, ms); }
+    void touchUp(int x, int y, uint32_t ms);
+    void buttonDown(Button b, uint32_t ms) { now_ms_ = ms; input_.buttonDown(b, ms); }
+    void buttonUp(Button b, uint32_t ms);
+    void tick(uint32_t ms);
+
+    // Act on one action (also used by tests).
+    void handle(const InputEvent& e);
 
     // Draw and push whatever is pending. Returns true if the panel was updated.
     bool step();
 
     const uint8_t* framebuffer() const { return fb_; }
     const RefreshManager& refresh() const { return refresh_; }
-    const InputRecord& lastInput() const { return lastInput_; }
+    const char* lastAction() const { return lastAction_; }
+    int currentApp() const { return current_; }
+    bool dockOpen() const { return dockOpen_; }
+
+    // Context
+    void invalidate(const Rect& r, const char* reason) override { refresh_.invalidate(r, reason); }
+    void requestFull(const char* reason) override { refresh_.requestFull(reason); }
+    const Time& time() const override { return now_; }
+    Canvas& scratch() override { return scratch_; }
 
 private:
     void render();
+    void switchTo(int app);
+    void setDock(bool open, const char* reason);
+    void invalidatePill(const char* reason);
 
     uint8_t* fb_ = nullptr;
-    Canvas canvas_;
+    Canvas canvas_, scratch_;
     RefreshManager refresh_;
+    InputManager input_;
     DisplayDriver* display_ = nullptr;
+    App* apps_[kMaxApps] = {};
+    int appCount_ = 0, current_ = 0;
+    bool dockOpen_ = false;
+    bool dockByButton_ = false;  // opened/moved with button 2: closes after kDockButtonWindowMs
+    int dockFocus_ = -1;
+    uint32_t now_ms_ = 0, dockUsedAt_ = 0;
     Time now_;
     bool hasTime_ = false;
     float battery_ = 0.82f;
-    InputRecord lastInput_;
+    const char* lastAction_ = "none";
 };
 
 }  // namespace relax

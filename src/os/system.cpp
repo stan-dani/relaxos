@@ -1,51 +1,134 @@
 #include "system.h"
+#include "dock.h"
 #include "status_pill.h"
-#include "../apps/clock/classic_face.h"
 #include "../core/text.h"
 
 namespace relax {
 
-void System::begin(DisplayDriver& display, uint8_t* framebuffer) {
+void System::begin(DisplayDriver& display, uint8_t* framebuffer, uint8_t* scratch) {
     display_ = &display;
     fb_ = framebuffer;
-    canvas_ = Canvas(fb_, kScreenW, kScreenH);
+    canvas_ = Canvas(framebuffer, kScreenW, kScreenH);
+    scratch_ = Canvas(scratch, kScreenW, kScreenH);
     refresh_.begin(kScreenW, kScreenH);
     refresh_.requestFull("boot");
 }
 
+void System::addApp(App& app) {
+    if (appCount_ < kMaxApps) apps_[appCount_++] = &app;
+}
+
+void System::invalidatePill(const char* reason) { refresh_.invalidate(StatusPill::bounds(kScreenW), reason); }
+
 void System::setTime(const Time& t) {
-    if (hasTime_) {
-        if (t.hour != now_.hour || t.minute != now_.minute)
-            refresh_.invalidate(ClassicFace::minuteRegion(), RefreshMode::Quality, "minute tick");
-        if (t.day != now_.day || t.month != now_.month || t.weekday != now_.weekday)
-            refresh_.invalidate(ClassicFace::dayRegion(), RefreshMode::Quality, "new day");
-    }
+    bool minuteChanged = hasTime_ && (t.hour != now_.hour || t.minute != now_.minute);
+    bool dayChanged = hasTime_ && (t.day != now_.day || t.month != now_.month);
     now_ = t;
     hasTime_ = true;
+    if (!appCount_) return;
+    if (dayChanged) refresh_.requestFull("new day");
+    else if (minuteChanged) {
+        if (apps_[current_]->pillShowsTime()) invalidatePill("minute tick (pill)");
+        apps_[current_]->onMinute(*this);
+    }
 }
 
 void System::setBattery(float level) {
-    // The pill shows whole percents; only a change in that number needs a refresh.
     int before = (int)(battery_ * 100 + 0.5f), after = (int)(level * 100 + 0.5f);
     battery_ = level;
-    if (before != after) refresh_.invalidate(StatusPill::bounds(kScreenW), RefreshMode::Fast, "battery level");
+    if (before != after) invalidatePill("battery level");
 }
 
 void System::forceFull(const char* reason) { refresh_.requestFull(reason); }
 
-void System::onInput(InputKind kind, int x, int y) {
-    lastInput_.kind = kind;
-    lastInput_.x = x;
-    lastInput_.y = y;
+void System::touchUp(int x, int y, uint32_t ms) {
+    now_ms_ = ms;
+    InputEvent e;
+    if (input_.touchUp(x, y, ms, e)) handle(e);
+}
+
+void System::buttonUp(Button b, uint32_t ms) {
+    now_ms_ = ms;
+    InputEvent e;
+    if (input_.buttonUp(b, ms, e)) handle(e);
+}
+
+void System::tick(uint32_t ms) {
+    now_ms_ = ms;
+    InputEvent e;
+    if (input_.tick(ms, e)) handle(e);
+    if (dockOpen_ && dockByButton_ && ms - dockUsedAt_ > kDockButtonWindowMs) setDock(false, "dock timed out");
+}
+
+void System::setDock(bool open, const char* reason) {
+    if (dockOpen_ == open) return;
+    dockOpen_ = open;
+    dockByButton_ = false;
+    dockFocus_ = open ? current_ : -1;
+    refresh_.invalidate(Dock::region(), reason);
+}
+
+void System::switchTo(int app) {
+    dockOpen_ = false;
+    dockByButton_ = false;
+    dockFocus_ = -1;
+    if (app == current_) { refresh_.invalidate(Dock::region(), "close dock"); return; }
+    current_ = app;
+    refresh_.requestFull("switch app");  // the whole screen changes: a full refresh also clears ghosting
+}
+
+void System::handle(const InputEvent& e) {
+    lastAction_ = actionName(e.action);
+    if (!appCount_) return;
+
+    // Button 2: the dock, forward in a loop. The first press opens it on the next app.
+    if (e.action == Action::DockNext) {
+        if (!dockOpen_) {
+            dockOpen_ = true;
+            dockFocus_ = (current_ + 1) % appCount_;
+            refresh_.invalidate(Dock::region(), "open dock (button)");
+        } else {
+            int before = dockFocus_;
+            dockFocus_ = (dockFocus_ + 1) % appCount_;
+            refresh_.invalidate(Dock::cell(before, appCount_).unite(Dock::cell(dockFocus_, appCount_)), "dock: next app");
+        }
+        dockByButton_ = true;
+        dockUsedAt_ = now_ms_;
+        return;
+    }
+    // Button 1 hold: the voice assistant (speech-to-text service set in Settings, phase 4).
+    if (e.action == Action::Voice) return;
+
+    if (dockOpen_) {
+        switch (e.action) {
+            case Action::Tap: {
+                int i = Dock::hit(e.x, e.y, appCount_);
+                if (i >= 0) switchTo(i);
+                else setDock(false, "close dock");
+                return;
+            }
+            case Action::Select: switchTo(dockFocus_); return;  // the dock is open: it was used < 2 s ago
+            case Action::SwipeLeft:
+            case Action::Back: setDock(false, "close dock"); return;
+            case Action::Next: setDock(false, "close dock"); break;  // button 3 goes on to the app
+            default: return;
+        }
+    }
+    if (e.action == Action::EdgeSwipe) { setDock(true, "open dock"); return; }
+    bool pillBefore = apps_[current_]->pillShowsTime();
+    apps_[current_]->onEvent(*this, e);
+    if (pillBefore != apps_[current_]->pillShowsTime()) invalidatePill("pill content");
 }
 
 void System::render() {
     canvas_.clear(kPaper);
-    ClassicFace::draw(canvas_, now_);
+    if (appCount_) apps_[current_]->draw(canvas_, *this);
+    TextBuf<8> text;
+    if (!appCount_ || apps_[current_]->pillShowsTime()) text.num(now_.hour, 2).add(":").num(now_.minute, 2);
+    else text.num((int)(battery_ * 100 + 0.5f)).add("%");
     Rect pill = StatusPill::bounds(kScreenW);
-    TextBuf<8> pct;  // in Clock the pill shows the battery %, because the face already shows the time
-    pct.num((int)(battery_ * 100 + 0.5f)).add("%");
-    StatusPill::draw(canvas_, pill.x, pill.y, pct.c_str(), battery_);
+    StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_);
+    if (dockOpen_) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
 }
 
 bool System::step() {
