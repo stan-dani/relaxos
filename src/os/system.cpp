@@ -57,6 +57,7 @@ void System::tick(uint32_t ms) {
     now_ms_ = ms;
     InputEvent e;
     if (input_.tick(ms, e)) handle(e);
+    if (dockShownPending_) { dockShownPending_ = false; dockUsedAt_ = ms; }
     if (dockOpen_ && dockByButton_ && ms - dockUsedAt_ > kDockButtonWindowMs) setDock(false, "dock timed out");
 }
 
@@ -134,7 +135,9 @@ void System::render() {
 bool System::step() {
     if (!display_ || !refresh_.pending()) return false;
     render();
-    return refresh_.commit(*display_, fb_);
+    bool done = refresh_.commit(*display_, fb_);
+    if (done && dockOpen_ && dockByButton_) dockShownPending_ = true;  // the refresh may have taken a second
+    return done;
 }
 
 }  // namespace relax

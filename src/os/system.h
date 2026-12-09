@@ -10,9 +10,10 @@ namespace relax {
 class System : public Context {
 public:
     static constexpr int kMaxApps = 8;
-    // A dock opened or moved with button 2 closes by itself after this long without another press;
+    // A dock opened or moved with button 2 closes by itself after this long without another press,
+    // counted from when the panel has finished showing the change (a refresh takes ~1 s);
     // until then button 1 selects in the dock.
-    static constexpr uint32_t kDockButtonWindowMs = 2000;
+    static constexpr uint32_t kDockButtonWindowMs = 3000;
 
     // `framebuffer` and `scratch` each hold kScreenW * kScreenH bytes (PSRAM on the device).
     void begin(DisplayDriver& display, uint8_t* framebuffer, uint8_t* scratch);
@@ -26,7 +27,11 @@ public:
     void touchDown(int x, int y, uint32_t ms) { now_ms_ = ms; input_.touchDown(x, y, ms); }
     void touchMove(int x, int y, uint32_t ms) { now_ms_ = ms; input_.touchMove(x, y, ms); }
     void touchUp(int x, int y, uint32_t ms);
-    void buttonDown(Button b, uint32_t ms) { now_ms_ = ms; input_.buttonDown(b, ms); }
+    void buttonDown(Button b, uint32_t ms) {
+        now_ms_ = ms;
+        if (dockOpen_) dockUsedAt_ = ms;  // a press in progress keeps the dock open
+        input_.buttonDown(b, ms);
+    }
     void buttonUp(Button b, uint32_t ms);
     void tick(uint32_t ms);
 
@@ -65,6 +70,7 @@ private:
     bool dockByButton_ = false;  // opened/moved with button 2: closes after kDockButtonWindowMs
     int dockFocus_ = -1;
     uint32_t now_ms_ = 0, dockUsedAt_ = 0;
+    bool dockShownPending_ = false;  // a dock change was refreshed: restart the window at the next tick
     Time now_;
     bool hasTime_ = false;
     float battery_ = 0.82f;
