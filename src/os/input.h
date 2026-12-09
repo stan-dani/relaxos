@@ -15,8 +15,9 @@ enum class Action : uint8_t {
     Select, Voice, DockNext, Next, Back                      // buttons
 };
 
-// Physical buttons, top to bottom in phone position. Which GPIO sits where (Seeed calls them
-// UP GPIO5, OK/AI GPIO4, DOWN GPIO6) is confirmed by the phase 0 hardware test.
+// Physical buttons, top to bottom in phone position (confirmed by the phase 0 hardware test):
+//   One = Seeed's OK/AI, GPIO4 (the only documented deep-sleep wake source)
+//   Two = UP, GPIO5     Three = DOWN, GPIO6     (all active low)
 enum class Button : uint8_t { One = 0, Two = 1, Three = 2 };
 
 struct InputEvent {

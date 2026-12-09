@@ -32,8 +32,8 @@ temperature/humidity sensor, accelerometer, three buttons (on the right edge, ne
 
 Known from Seeed's documentation and the Seeed_GFX2 library: display controller SSD1677 or
 SSD2677 (detected at start); partial refresh is black and white only, 4-level grey needs a full
-refresh; GT911 touch (I2C SDA 3, SCL 2, INT 21); buttons on GPIO 5, 4 and 6 (active low), of which
-only GPIO 4 is documented as a deep-sleep wake source; BQ27220 battery gauge, PCF8563 clock,
+refresh; GT911 touch (I2C SDA 3, SCL 2, INT 21); buttons from the top: GPIO 4 (Seeed's OK), GPIO 5
+(UP), GPIO 6 (DOWN), active low; only GPIO 4, the top button, is documented as a deep-sleep wake source; BQ27220 battery gauge, PCF8563 clock,
 SHT40 sensor, LSM6DS3TR-C accelerometer.
 
 To confirm in phase 0 (`tools/hw-test`): real refresh times, whether grey survives later partial
@@ -87,6 +87,12 @@ in `src/os/input.cpp`.
 ## Phases
 
 ### Phase 0 – Hardware bring-up
+
+Results (`tools/hw-test`, 9 Dec 2026): controller SSD1677. Partial refresh 0.84 s for 112×34 px,
+1.07 s for the whole screen; full black-and-white 2.16 s; full grey 2.72 s. A partial refresh
+anywhere removes grey everywhere on screen. Touch: GT911, coordinates already in 480×800 portrait.
+Buttons: all three work, click and hold.
+
 - [ ] Build and flash Seeed's display example; identify display controller, touch controller,
       button GPIOs and flash size.
 - [ ] Measure full and partial refresh times; log touch and buttons.
