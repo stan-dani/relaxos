@@ -207,7 +207,7 @@ void dumpScreen() {
             }
         }
     gLog.printf("mismatches: %d\n", mismatches);
-    for (int y = 380; y < kScreenH; y++) {  // rows: run lengths, starting with white
+    for (int y = 0; y < kScreenH; y++) {  // rows: run lengths, starting with white
         gLog.printf("r%d:", y);
         bool black = false;
         int run = 0;
