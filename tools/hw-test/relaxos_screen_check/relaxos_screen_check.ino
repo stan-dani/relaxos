@@ -20,6 +20,8 @@ HardwareSerial& out = Serial1;
 
 // Waits for YES (true) or NO (false).
 bool askYesNo() {
+    while (digitalRead(PIN_YES) == LOW || digitalRead(PIN_NO) == LOW) delay(10);  // no carry-over
+    delay(300);
     for (;;) {
         if (digitalRead(PIN_YES) == LOW) { while (digitalRead(PIN_YES) == LOW) delay(5); delay(200); return true; }
         if (digitalRead(PIN_NO) == LOW) { while (digitalRead(PIN_NO) == LOW) delay(5); delay(200); return false; }
@@ -73,9 +75,9 @@ void checkOrientation() {
 
 void checkGrey() {
     display.setRotation(rotation);
-    const char* intro[] = {"Question 2", "", "Next: 4 stripes,", "black, dark grey,", "light grey, white.",
-                           "", "Look at the two", "grey stripes for", "a few seconds.", "", "TOP button: start"};
-    page(intro, 11);
+    const char* intro[] = {"Question 2", "", "You will see 4 stripes.", "Look at the 2 grey ones.",
+                           "Take your time.", "", "Then press TOP.", "", "Press TOP to start."};
+    page(intro, 9);
     askYesNo();
 
     // Four stripes in the middle of the screen, white everywhere else. The packed 4-bit image is in
@@ -95,8 +97,8 @@ void checkGrey() {
     display.pushImage4BPP(0, 0, 800, 480, img, true);
     display.refresh();
     free(img);
-    out.println("[check] stripes shown (full grey refresh); partial update in 6 s");
-    delay(6000);
+    out.println("[check] stripes shown; waiting for TOP");
+    askYesNo();  // the user has looked
 
     // A fast partial update in the white area at the top: the question itself.
     display.panel().configure(PanelMode::Native);
@@ -104,8 +106,8 @@ void checkGrey() {
     display.fillRect(0, 0, display.width(), 150, TFT_WHITE);
     display.setTextColor(TFT_BLACK);
     display.setTextSize(3);
-    display.drawString("Do the 2 grey stripes", 16, 14);
-    display.drawString("look the same as before?", 16, 50);
+    display.drawString("Grey stripes still", 16, 14);
+    display.drawString("the same as before?", 16, 50);
     display.drawString("TOP=YES  BOTTOM=NO", 16, 100);
     display.refreshPartial(0, 0, display.width(), 150);
     out.println("[check] question 2: do the grey stripes look the same after the partial update?");
