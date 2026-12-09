@@ -10,6 +10,7 @@ void System::begin(DisplayDriver& display, uint8_t* framebuffer, uint8_t* scratc
     fb_ = framebuffer;
     canvas_ = Canvas(framebuffer, kScreenW, kScreenH);
     scratch_ = Canvas(scratch, kScreenW, kScreenH);
+    scratch_.setGreekBelow(30);  // thumbnails: small text as bars (see Canvas::setGreekBelow)
     refresh_.begin(kScreenW, kScreenH);
     refresh_.requestFull("boot");
 }

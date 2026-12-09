@@ -141,6 +141,12 @@ int Canvas::measure(const Font& f, const char* s, float tracking) {
 }
 
 int Canvas::text(const Font& f, int x, int baseline, const char* s, uint8_t c, float tracking) {
+    if (f.size < greekBelow_) {
+        int w = measure(f, s, tracking);
+        int h = f.size * 2 / 5 > 2 ? f.size * 2 / 5 : 2;
+        fillRect(Rect(x, baseline - f.size * 3 / 5, w, h), c == kPaper ? kPaper : kInk);
+        return w;
+    }
     float pen = (float)x;
     while (*s) {
         const Glyph* g = f.find(nextCodepoint(s));

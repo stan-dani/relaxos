@@ -56,6 +56,9 @@ public:
 
     // Text on a baseline. `tracking` adds pixels between letters (negative = tighter). Returns the width.
     int text(const Font& f, int x, int baseline, const char* utf8, uint8_t c, float tracking = 0);
+    // Text in fonts smaller than this is drawn as a solid bar of the same width ("greeking").
+    // Used for thumbnails: shrunk small text becomes a mesh of single pixels that the panel streaks.
+    void setGreekBelow(int px) { greekBelow_ = px; }
     static int measure(const Font& f, const char* utf8, float tracking = 0);
 
 private:
@@ -67,6 +70,7 @@ private:
     uint8_t* px_ = nullptr;
     int w_ = 0, h_ = 0;
     Rect clip_;
+    int greekBelow_ = 0;
 };
 
 }  // namespace relax
