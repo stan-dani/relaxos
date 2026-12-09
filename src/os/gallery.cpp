@@ -45,7 +45,7 @@ bool GalleryApp::onEvent(Context& ctx, const InputEvent& e) {
         case Action::SwipeLeft:
         case Action::Next: page(ctx, +1); return true;
         case Action::SwipeRight: page(ctx, -1); return true;
-        case Action::SwipeDown:
+        case Action::SwipeUp:
         case Action::Back:
             full_ = false;
             ctx.invalidate(kScreen, "back to the list");

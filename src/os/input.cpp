@@ -7,7 +7,7 @@ const char* actionName(Action a) {
         case Action::Tap: return "tap";
         case Action::SwipeLeft: return "swipe left";
         case Action::SwipeRight: return "swipe right";
-        case Action::SwipeDown: return "swipe down";
+        case Action::SwipeUp: return "swipe up";
         case Action::EdgeSwipe: return "swipe in from the left edge";
         case Action::Select: return "select";
         case Action::Voice: return "voice assistant";
@@ -59,7 +59,7 @@ bool InputManager::touchUp(int x, int y, uint32_t, InputEvent& out) {
         else out.action = dx < 0 ? Action::SwipeLeft : Action::SwipeRight;
         return true;
     }
-    if (dy >= cfg_.swipeMin && ady > 2 * adx) { out.action = Action::SwipeDown; return true; }
+    if (-dy >= cfg_.swipeMin && ady > 2 * adx) { out.action = Action::SwipeUp; return true; }
     return false;  // an ambiguous drag does nothing
 }
 

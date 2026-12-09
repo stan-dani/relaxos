@@ -1,5 +1,5 @@
 // InputManager: turns raw touches and button presses into the few actions RelaxOS uses.
-// Gestures: tap, swipe left/right/down, swipe in from the left edge (dock).
+// Gestures: tap, swipe left/right/up, swipe in from the left edge (dock).
 // Buttons (right edge, phone position, numbered top to bottom):
 //   1  click: select (in the dock if it was used in the last 2 s, otherwise in the app)
 //      hold:  voice assistant
@@ -11,7 +11,7 @@
 namespace relax {
 
 enum class Action : uint8_t {
-    None, Tap, SwipeLeft, SwipeRight, SwipeDown, EdgeSwipe,  // touch
+    None, Tap, SwipeLeft, SwipeRight, SwipeUp, EdgeSwipe,  // touch
     Select, Voice, DockNext, Next, Back                      // buttons
 };
 

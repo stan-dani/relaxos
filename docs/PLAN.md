@@ -15,7 +15,7 @@ In v1:
 
 - The canvas design: Inter-based UI, status pill floating top right, hidden overlay dock on the
   left edge, list (2×2 cards) and full-screen views per app.
-- Gestures (swipe left/right, swipe down, left-edge swipe) and the three hardware buttons (see
+- Gestures (swipe left/right, swipe up, left-edge swipe) and the three hardware buttons (see
   "Buttons") for every action.
 - A voice assistant on a long press of button 1, using a speech-to-text service chosen in Settings.
 - A refresh manager that picks partial or full refresh and keeps ghosting under control.

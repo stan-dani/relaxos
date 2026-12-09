@@ -21,7 +21,8 @@ static void gestures() {
     CHECK(touch(200, 300, 205, 304) == Action::Tap);
     CHECK(touch(400, 400, 100, 410) == Action::SwipeLeft);
     CHECK(touch(100, 400, 400, 410) == Action::SwipeRight);
-    CHECK(touch(240, 100, 245, 500) == Action::SwipeDown);
+    CHECK(touch(240, 500, 245, 100) == Action::SwipeUp);
+    CHECK(touch(240, 100, 245, 500) == Action::None);  // swipe down is not used
     CHECK(touch(5, 400, 300, 400) == Action::EdgeSwipe);
     CHECK(touch(200, 300, 240, 340) == Action::None);  // too far for a tap, too short for a swipe
 }
