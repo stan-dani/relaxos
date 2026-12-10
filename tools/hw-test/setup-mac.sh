@@ -82,7 +82,7 @@ fi
 # 3) keeping it awake also keeps the driver's copy of the screen right,
 # 4) after deep sleep it can be told what the screen still shows (fast minute updates).
 GFX_DIR="$LIBS/Seeed_GFX2/src/panel"
-if ! grep -q "RelaxOS patch 4b" "$GFX_DIR/Panel_EPaper.cpp"; then
+if ! grep -q "RelaxOS patch 4b (4c" "$GFX_DIR/Panel_EPaper.cpp"; then
     echo "Updating Seeed_GFX2 with the RelaxOS patches"
     cp "$HERE/seeed_gfx2_patched/Panel_EPaper.cpp" "$HERE/seeed_gfx2_patched/Panel_EPaper.h" "$GFX_DIR/"
     cp "$HERE/seeed_gfx2_patched/core/Driver.h" "$GFX_DIR/../core/"

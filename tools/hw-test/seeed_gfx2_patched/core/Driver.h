@@ -174,6 +174,7 @@ public:
     virtual void relaxRearmPartial() {}
     // RelaxOS patch 4: set the driver's own previous-frame copy (sent order) after deep sleep
     virtual void relaxSetBaseline(const uint8_t* data, size_t len) { (void)data; (void)len; }
+    virtual long relaxBaselineInk() { return -1; }  // RelaxOS patch 4c: bytes not all white
 
     /** Prepare the controller for a fast refresh. */
     virtual void wakeFast() { wake(); }

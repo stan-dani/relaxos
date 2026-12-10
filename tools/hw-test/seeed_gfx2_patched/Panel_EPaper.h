@@ -33,6 +33,15 @@ public:
     // but this library has forgotten it. Draw that picture into the frame buffer, then call this:
     // it becomes the "previous frame", so the next fast refresh changes only what differs.
     bool relaxSeedOld();
+    // RelaxOS patch 4c (diagnostics): non-white bytes in this library's previous frame (which=0)
+    // and in the driver's own copy (which=1); negative = no buffer.
+    long relaxInk(int which) {
+        if (which == 1) return _driver.relaxBaselineInk();
+        if (!_oldFrameBuffer) return -2;
+        long n = 0;
+        for (size_t i = 0, e = frameBufferSize(); i < e; i++) n += _oldFrameBuffer[i] != 0xFF;
+        return n;
+    }
 
     Panel_EPaper(IDriver& driver, IBus& bus, IBoard* board = nullptr);
     virtual ~Panel_EPaper();

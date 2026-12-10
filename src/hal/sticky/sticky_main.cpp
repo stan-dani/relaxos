@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <Seeed_GFX.h>
 #include <panel/Panel_EPaper.h>
+#include <LittleFS.h>
 #include <bus/Bus_SPI.h>
 #include <SD.h>
 #include <Wire.h>
@@ -88,11 +89,26 @@ void eraseRegion(const Rect& r) {
 }
 
 // After deep sleep: put the framebuffer into the display library as what the panel already shows.
-void seedPanel(const uint8_t* fb) {
+// Diagnostics for timer wakes (10 Dec: old minute digits stayed black): one line per wake in
+// /diag.txt. Serial `d` prints it, `D` clears it.
+char gDiag[200];
+void diagAppend(const char* line) {
+    File f = LittleFS.open("/diag.txt", FILE_APPEND, true);
+    if (!f) return;
+    if (f.size() < 16000) f.println(line);
+    f.close();
+}
+long inkPixels(const uint8_t* fb) {
+    long n = 0;
+    for (int i = 0; i < kScreenW * kScreenH; i++) n += fb[i] < 128;
+    return n;
+}
+
+bool seedPanel(const uint8_t* fb) {
     IPanel& panel = gDisplay.panel();
     panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
     for (int i = 0; i < kScreenW * kScreenH; i++) panel.writePixel(fb[i] < 128 ? 0x0000 : 0xFFFF);
-    static_cast<Panel_EPaper&>(panel).relaxSeedOld();
+    return static_cast<Panel_EPaper&>(panel).relaxSeedOld();
 }
 System gSystem;
 bool gTouchOk = false;
@@ -494,7 +510,12 @@ void timerWake() {
         gSystem.forceFull("hourly update");
     } else {
         gSystem.renderWithoutRefresh();
-        seedPanel(gSystem.framebuffer());
+        Panel_EPaper& ep = static_cast<Panel_EPaper&>(gDisplay.panel());
+        long b0 = ep.relaxInk(0), b1 = ep.relaxInk(1);
+        bool ok = seedPanel(gSystem.framebuffer());
+        snprintf(gDiag, sizeof gDiag, "%02d:%02d fbInk=%ld before old=%ld drv=%ld seed=%d old=%ld drv=%ld",
+                 gShownTime.hour, gShownTime.minute, inkPixels(gSystem.framebuffer()), b0, b1, ok,
+                 ep.relaxInk(0), ep.relaxInk(1));
         gSystem.restoreRefreshCounters(gPartials, gGhost);
     }
     if (syncData || syncTime) {  // Wi-Fi: wait for the sync (at most 20 s)
@@ -524,9 +545,14 @@ void timerWake() {
         IPanel& panel = gDisplay.panel();
         panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
         for (int i = 0; i < kScreenW * kScreenH; i++) panel.writePixel(px[i] < 128 ? 0x0000 : 0xFFFF);
-        gDisplay.refreshPartial(0, 0, kScreenW, kScreenH);
+        GfxResult er = gDisplay.refreshPartial(0, 0, kScreenW, kScreenH);
         gErased = true;
+        Panel_EPaper& ep = static_cast<Panel_EPaper&>(gDisplay.panel());
+        size_t n = strlen(gDiag);
+        snprintf(gDiag + n, sizeof gDiag - n, " | erase %d,%d %dx%d %s old=%ld drv=%ld", d.x, d.y, d.w, d.h,
+                 er ? "ok" : er.message, ep.relaxInk(0), ep.relaxInk(1));
     }
+    if (!syncData) diagAppend(gDiag);
     gSystem.step();
     gWakeCount++;
     deepSleep();
@@ -649,6 +675,14 @@ void loop() {
         if (ch == 'c') deepClean();
         if (ch == 's') net::printSettings(gLog);
         if (ch == 'b') battlog::print(gLog);
+        if (ch == 'd') {
+            File f = LittleFS.open("/diag.txt", FILE_READ);
+            gLog.println("[diag]");
+            while (f && f.available()) gLog.write(f.read());
+            if (f) f.close();
+            gLog.println("[diag end]");
+        }
+        if (ch == 'D') { LittleFS.remove("/diag.txt"); gLog.println("[diag] cleared"); }
         if (ch == 'B') { battlog::clear(); gLog.println("[battery log] cleared"); logBattery("start"); }
         if (ch == 'k') {  // keep-awake test: faster fast refreshes, broke the dock once (10 Dec)
             Panel_EPaper& p = static_cast<Panel_EPaper&>(gDisplay.panel());

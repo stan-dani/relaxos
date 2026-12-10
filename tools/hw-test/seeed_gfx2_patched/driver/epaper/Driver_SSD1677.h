@@ -54,6 +54,13 @@ public:
         ensureBaseline();
         if (_partialBaseline) memcpy(_partialBaseline, data, fullBytes);
     }
+    long relaxBaselineInk() override {  // RelaxOS patch 4c
+        if (!_partialBaseline) return -2;
+        const size_t fullBytes = ((size_t)(_init_width + 7U) / 8U) * _init_height;
+        long n = 0;
+        for (size_t i = 0; i < fullBytes; i++) n += _partialBaseline[i] != 0xFF;
+        return n;
+    }
     void pushColors(const uint8_t* data, uint16_t w, uint16_t h);
     void pushNewColors(const uint8_t* data, size_t len) override;
     void pushOldColors(const uint8_t* data, size_t len) override;
