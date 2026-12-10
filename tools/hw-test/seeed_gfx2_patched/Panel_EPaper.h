@@ -29,6 +29,10 @@ public:
     // to sleep, e.g. before the chip itself sleeps.
     bool relaxKeepAwake = false;
     void relaxSleep();
+    // RelaxOS patch 4: after the chip wakes from deep sleep the panel still shows the last picture,
+    // but this library has forgotten it. Draw that picture into the frame buffer, then call this:
+    // it becomes the "previous frame", so the next fast refresh changes only what differs.
+    bool relaxSeedOld();
 
     Panel_EPaper(IDriver& driver, IBus& bus, IBoard* board = nullptr);
     virtual ~Panel_EPaper();

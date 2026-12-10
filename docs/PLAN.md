@@ -179,6 +179,13 @@ Done when: the Sticky runs a day on real data without a cable.
 - [x] Sleep sooner: default 3 min (1/3/5/10/30/60/never); Wi-Fi no longer holds deep sleep off
       (only a sync, the setup network or web use in the last minute); hold button 2 for 1.5 s to
       sleep at once (after it is let go).
+- [x] Asleep, each screen wakes only when it changes: Clock every minute (timer wake: the saved
+      frame is drawn again and handed to the display library as the previous frame - patch 4 - so
+      only the minute gets a fast refresh; the time is set from the internet once an hour),
+      Weather and Calendar every hour (sync, full refresh), everything else never (the pill then
+      shows the battery, not a time that would stop).
+- [x] Wi-Fi off while the Sticky is used: on only for syncs, and for 5 minutes after a tap on the
+      status pill (web pages; the bottom line shows the address).
 - [ ] Measure: battery % over a night and a day of normal use (target: weeks, not a night).
       Battery log on flash (/battery.csv): %, voltage, average current, mAh left, Wi-Fi, wakeups;
       every 15 min and at boot, deep sleep and wake. Serial 'b' prints, 'B' clears; /api/battery.

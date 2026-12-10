@@ -17,7 +17,8 @@ const char* const kSample[] = {
     "Swipe up, or hold button 3, to go back to your shelf. The Reader remembers where you stopped in "
     "every book, also through deep sleep.",
     "#Adding books",
-    "Open the Sticky's web page in a browser on the same Wi-Fi, go to the content page and add EPUB "
+    "Tap the status pill at the top right to switch Wi-Fi on; the bottom line shows the address. "
+    "Open it in a browser on the same Wi-Fi, go to the content page and add EPUB "
     "files under Books. Books without copy protection work, such as those from Project Gutenberg or "
     "Standard Ebooks.",
     "With a memory card in the Sticky, books are kept on the card, with room for a whole library. "

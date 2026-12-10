@@ -9,6 +9,7 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <time.h>
+#include <esp_sntp.h>
 #include "settings_page.h"
 #include "content_page.h"
 #include "storage.h"
@@ -38,7 +39,9 @@ uint32_t gJoinStarted = 0;
 // its web page is used; off otherwise, so the chip can sleep.
 bool gRadioOn = false, gEverConnected = false, gSyncing = false, gLowBattery = false;
 uint32_t gAwakeUntil = 0, gNextSync = 0;
-constexpr uint32_t kAwakeAfterUseMs = 3UL * 60 * 1000;
+bool gWebOn = false;  // the user asked for the web pages (a tap on the pill)
+int gSyncs = 0;       // syncs done since start (a timer wake waits for one)
+constexpr uint32_t kAwakeAfterUseMs = 5UL * 60 * 1000;  // the web pages, after a tap on the pill or a visit
 constexpr uint32_t kSyncEveryMs = 30UL * 60 * 1000, kSyncEveryLowMs = 120UL * 60 * 1000, kSyncRetryMs = 5UL * 60 * 1000;
 bool gRestartAt = false;
 uint32_t gRestartMs = 0;
@@ -491,7 +494,19 @@ void poke() {
     if (!gRadioOn && !gApOn) radioOn("in use");
 }
 bool radioActive() { return gRadioOn || gApOn; }
-bool busy() { return gApOn || gSyncing || millis() - gLastWebUse < 60000; }
+bool webOpen() {
+    if (gWebOn && (int32_t)(millis() - gAwakeUntil) > 0) gWebOn = false;
+    return gWebOn;
+}
+void openWeb() {
+    gWebOn = true;
+    keepAwake();
+    if (!gRadioOn && !gApOn) radioOn("web pages");
+}
+bool busy() { return gApOn || gSyncing || webOpen(); }
+bool connected() { return gConnected; }
+int syncs() { return gSyncs; }
+bool timeSynced() { return sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED; }
 void setLowBattery(bool low) { gLowBattery = low; }
 
 Settings& settings() { return gSettings; }
@@ -507,7 +522,7 @@ void printSettings(HardwareSerial& log) {
 }
 bool online() { return gConnected; }
 
-void begin(System& system, HardwareSerial& log) {
+void begin(System& system, HardwareSerial& log, bool radio) {
     gLog = &log;
     gSystem = &system;
     gFsOk = LittleFS.begin(true);  // format on first use
@@ -518,11 +533,11 @@ void begin(System& system, HardwareSerial& log) {
     tzset();
     WiFi.persistent(false);
     WiFi.setHostname("relaxos");
+    if (!radio) return;  // a wake from deep sleep that only redraws the clock: no Wi-Fi at all
     if (!gSettings.ssid.length()) { startSetupNetwork(system); return; }
     WiFi.setAutoReconnect(true);
     log.printf("[net] joining \"%s\"\n", gSettings.ssid.c_str());
-    gNextSync = millis();  // sync as soon as connected
-    keepAwake();
+    gNextSync = millis();  // sync as soon as connected; Wi-Fi goes off again after it
     radioOn("start");
 }
 
@@ -582,6 +597,7 @@ void loop(System& system) {
         bool okC = fetchCalendar();
         if (okC) system.appDataChanged("Calendar");
         gNextSync = millis() + (okW && okC ? (gLowBattery ? kSyncEveryLowMs : kSyncEveryMs) : kSyncRetryMs);
+        gSyncs++;
     }
 
     // Could not join.

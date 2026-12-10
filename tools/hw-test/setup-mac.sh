@@ -79,9 +79,10 @@ fi
 
 # RelaxOS patches for Seeed_GFX2 (in seeed_gfx2_patched/): 1) partial refreshes send the old image
 # (fixes streaks), 2) the controller can stay awake between partial refreshes (faster),
-# 3) keeping it awake also keeps the driver's copy of the screen right.
+# 3) keeping it awake also keeps the driver's copy of the screen right,
+# 4) after deep sleep it can be told what the screen still shows (fast minute updates).
 GFX_DIR="$LIBS/Seeed_GFX2/src/panel"
-if ! grep -q "RelaxOS patch 3" "$GFX_DIR/Panel_EPaper.cpp"; then
+if ! grep -q "RelaxOS patch 4" "$GFX_DIR/Panel_EPaper.cpp"; then
     echo "Updating Seeed_GFX2 with the RelaxOS patches"
     cp "$HERE/seeed_gfx2_patched/Panel_EPaper.cpp" "$HERE/seeed_gfx2_patched/Panel_EPaper.h" "$GFX_DIR/"
     cp "$HERE/seeed_gfx2_patched/core/Driver.h" "$GFX_DIR/../core/"

@@ -70,6 +70,14 @@ public:
 };
 
 StickyDisplay gDriver;
+
+// After deep sleep: put the framebuffer into the display library as what the panel already shows.
+void seedPanel(const uint8_t* fb) {
+    IPanel& panel = gDisplay.panel();
+    panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
+    for (int i = 0; i < kScreenW * kScreenH; i++) panel.writePixel(fb[i] < 128 ? 0x0000 : 0xFFFF);
+    static_cast<Panel_EPaper&>(panel).relaxSeedOld();
+}
 System gSystem;
 bool gTouchOk = false;
 bool gTouching = false;
@@ -208,7 +216,6 @@ uint32_t gLastUse = 0;  // millis() of the last touch or button: the deep-sleep 
 
 void applyButton(int i, bool down, uint32_t ms) {
     gLastUse = ms;
-    if (down) net::poke();  // in use: Wi-Fi on for a few minutes (settings page reachable)
     gButtonDown[i] = down;
     gButtonChangedAt[i] = ms;
     if (down) gSystem.buttonDown((Button)i, ms);
@@ -255,7 +262,6 @@ void pollTouch(uint32_t ms) {
         if (y >= kScreenH) y = kScreenH - 1;
         gLastUse = ms;
         if (!gTouching) {
-            net::poke();
             gSystem.touchDown(x, y, ms);
             gLog.printf("[input] touch down at %d,%d (raw %d,%d)\n", x, y, ti.x[0], ti.y[0]);
         }
@@ -323,26 +329,51 @@ bool mountCard() {
 // After the set time without use: the screen keeps its picture with an "Asleep" bar, everything
 // else switches off, and any button wakes the chip (it restarts, then comes back to the same screen).
 RTC_DATA_ATTR int gSavedMagic = 0, gSavedApp = 0, gSavedAppState = 0;
+// What the panel shows while asleep, so a timer wake can draw the same frame again (the library
+// and the framebuffer start empty) and then change only the minute.
+RTC_DATA_ATTR Time gShownTime;
+RTC_DATA_ATTR int gShownBattery = -1, gPartials = 0, gWakeCount = 0;
+RTC_DATA_ATTR float gGhost = 0;
+RTC_DATA_ATTR bool gTimeLive = false;
+RTC_DATA_ATTR char gBannerSaved[64];
 // How far deepSleep() got, kept through a reset: the next start logs it ("boot r4 s3" = reset
 // reason 4, stopped after step 3), to find where going to sleep fails.
 RTC_NOINIT_ATTR int gSleepStage;
 constexpr int kSavedMagic = 0x52454C58;  // "RELX"
 char gBanner[64];
+bool gTimerWake = false;
+char gWebLine[64] = "Web pages";  // this start is a timer wake: redraw, then straight back to sleep
 bool gSleepNow = false;  // button 2 was held: sleep as soon as it is let go
 
 void deepSleep() {
     gSleepStage = 1;
     Time t = now();
-    snprintf(gBanner, sizeof gBanner, "Asleep since %02d:%02d · press a button", t.hour, t.minute);
+    gSystem.setTime(t);
+    // When to wake by itself: the Clock every minute, Weather and Calendar every hour, the rest
+    // never (they do not change). Without an internet time the clock would drift: no timer then.
+    int wake = net::localTime(t) ? gSystem.wakeIn() : -1;
+    bool timeLive = wake >= 0 && wake <= 61;
+    if (!gSystem.sleepBanner()) {  // (a timer wake already shows it)
+        if (timeLive) snprintf(gBanner, sizeof gBanner, "Sleeping · press a button");
+        else snprintf(gBanner, sizeof gBanner, "Asleep since %02d:%02d · press a button", t.hour, t.minute);
+    }
     gSystem.setOnline(false);  // Wi-Fi goes off below: the pill should not show it as on
-    gSystem.setSleepBanner(gBanner);
+    gSystem.setSleepBanner(gBanner, timeLive);
+    uint32_t drawStart = millis();
     gSystem.step();
+    if (wake >= 0) wake -= (int)((millis() - drawStart) / 1000);  // the refresh took a moment
+    gShownTime = t;
+    gShownBattery = (int)(gSystem.battery() * 100 + 0.5f);
+    gTimeLive = timeLive;
+    gPartials = gSystem.partialsSinceFull();
+    gGhost = gSystem.ghost();
+    snprintf(gBannerSaved, sizeof gBannerSaved, "%s", gBanner);
     gSleepStage = 2;
     System::Snapshot snap = gSystem.snapshot();
     gSavedMagic = kSavedMagic;
     gSavedApp = snap.app;
     gSavedAppState = snap.appState;
-    logBattery("sleep");
+    if (!gTimerWake || gWakeCount % 30 == 0) logBattery(gTimerWake ? "sleep again" : "sleep");  // not every minute
     gSleepStage = 3;
     gLog.println("[relaxos] deep sleep: press a button to wake");
     gLog.flush();
@@ -368,6 +399,10 @@ void deepSleep() {
     // lines can float low and wake the chip at once.
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
     esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
+    if (wake >= 0) {
+        if (wake < 1) wake = 1;
+        esp_sleep_enable_timer_wakeup((uint64_t)wake * 1000000ULL);
+    }
     // Keep the power-hold lines high through deep sleep, or the Sticky switches itself off.
     gpio_hold_en((gpio_num_t)PIN_POWER_HOLD);
     gpio_hold_en((gpio_num_t)PIN_POWER_LOCK);
@@ -429,6 +464,45 @@ using namespace relax;
 // recursively and the book engine lays out long chapters; 8 KB made the Sticky restart (10 Dec).
 SET_LOOP_TASK_STACK_SIZE(32 * 1024);
 
+// A wake by the timer while asleep. The panel still shows the last frame; draw that same frame
+// (saved time, battery, banner) into the framebuffer and hand it to the display library as the
+// previous frame, then move to now: only what changed gets a fast refresh. Weather and Calendar
+// sync first and redraw fully (their data changes); the Clock syncs its time once an hour.
+void timerWake() {
+    bool syncData = gSystem.wakeNeedsNetwork();
+    bool syncTime = gShownTime.minute == 59;  // the clock drifts in deep sleep: correct it hourly
+    net::begin(gSystem, gLog, syncData || syncTime);
+    strncpy(gBanner, gBannerSaved, sizeof gBanner - 1);
+    gSystem.setBattery(gShownBattery >= 0 ? gShownBattery / 100.0f : 1.0f);
+    gSystem.setTime(gShownTime);
+    gSystem.setSleepBanner(gBanner, gTimeLive);
+    if (syncData) {
+        gSystem.forceFull("hourly update");
+    } else {
+        gSystem.renderWithoutRefresh();
+        seedPanel(gSystem.framebuffer());
+        gSystem.restoreRefreshCounters(gPartials, gGhost);
+    }
+    if (syncData || syncTime) {  // Wi-Fi: wait for the sync (at most 20 s)
+        uint32_t t0 = millis();
+        while (millis() - t0 < 20000 && (syncData ? net::syncs() == 0 : !net::timeSynced())) {
+            net::loop(gSystem);
+            delay(20);
+        }
+    }
+    Time t = now();
+    if (gTimeLive && t.hour == gShownTime.hour && t.minute == gShownTime.minute && t.second > 45) {
+        delay((60 - t.second) * 1000 + 100);  // woke a little early: wait for the new minute
+        t = now();
+    }
+    gSystem.setTime(t);
+    int battery = readBatteryPercent();
+    if (battery >= 0) gSystem.setBattery(battery / 100.0f);
+    gSystem.step();
+    gWakeCount++;
+    deepSleep();
+}
+
 void setup() {
     gLog.begin(115200, SERIAL_8N1, SERIAL_RX, SERIAL_TX);
     gpio_hold_dis((gpio_num_t)PIN_POWER_HOLD);  // held through deep sleep (see deepSleep)
@@ -444,6 +518,10 @@ void setup() {
     for (int pin : kButtonPins) rtc_gpio_deinit((gpio_num_t)pin);  // back to normal GPIOs
     for (int pin : kButtonPins) pinMode(pin, INPUT_PULLUP);
     attachButtonInterrupts();
+    // A timer wake while asleep (the Clock's minute, Weather's hour): redraw what changed and sleep
+    // again at once, with as little started as possible. A button already down makes it a real wake.
+    gTimerWake = wakeCause == ESP_SLEEP_WAKEUP_TIMER && gSavedMagic == kSavedMagic;
+    for (int pin : kButtonPins) if (digitalRead(pin) == LOW) gTimerWake = false;
     gLog.println("\n[relaxos] starting");
 
     if (!gDisplay.begin()) {
@@ -456,10 +534,15 @@ void setup() {
     // Off: keeping the controller awake leaves old content on screen (issue #4). Serial 'k' tries it.
     static_cast<Panel_EPaper&>(gDisplay.panel()).relaxKeepAwake = false;
 
-    pinMode(PIN_TOUCH_POWER, OUTPUT); digitalWrite(PIN_TOUCH_POWER, HIGH);
-    delay(250);
-    gTouchOk = gTouch.init(PIN_TOUCH_SDA, PIN_TOUCH_SCL, PIN_TOUCH_RST, PIN_TOUCH_INT, 400000, &Wire) == CT_SUCCESS;
-    gLog.printf("[relaxos] touch: %s\n", gTouchOk ? "ok" : "NOT FOUND");
+    pinMode(PIN_TOUCH_POWER, OUTPUT);
+    if (!gTimerWake) {
+        digitalWrite(PIN_TOUCH_POWER, HIGH);
+        delay(250);
+        gTouchOk = gTouch.init(PIN_TOUCH_SDA, PIN_TOUCH_SCL, PIN_TOUCH_RST, PIN_TOUCH_INT, 400000, &Wire) == CT_SUCCESS;
+        gLog.printf("[relaxos] touch: %s\n", gTouchOk ? "ok" : "NOT FOUND");
+    } else {
+        digitalWrite(PIN_TOUCH_POWER, LOW);
+    }
 
     Wire1.begin(PIN_SENSOR_SDA, PIN_SENSOR_SCL, 100000);
     int battery = readBatteryPercent();
@@ -475,18 +558,20 @@ void setup() {
 
     gSystem.begin(gDriver, fb, scratch);
     registerApps(gSystem);
-    if (battery >= 0) gSystem.setBattery(battery / 100.0f);
-    net::begin(gSystem, gLog);
-    reader::begin(mountCard());  // the Reader's books: on the memory card if there is one, else on flash
-    gSystem.setTime(now());
     if (wokeFromSleep && gSavedMagic == kSavedMagic) {
         System::Snapshot snap;
         snap.app = gSavedApp;
         snap.appState = gSavedAppState;
         gSystem.restore(snap);
-        gLog.println("[relaxos] woke from deep sleep");
+        gLog.println(gTimerWake ? "[relaxos] timer wake: redraw, then sleep again" : "[relaxos] woke from deep sleep");
     }
+    if (gTimerWake) { timerWake(); return; }  // (does not return: back to deep sleep)
     gSavedMagic = 0;
+    gWakeCount = 0;
+    if (battery >= 0) gSystem.setBattery(battery / 100.0f);
+    net::begin(gSystem, gLog);
+    reader::begin(mountCard());  // the Reader's books: on the memory card if there is one, else on flash
+    gSystem.setTime(now());
     {
         char ev[32];
         snprintf(ev, sizeof ev, "%s r%d c%d s%d", wokeFromSleep ? "wake" : "boot", (int)esp_reset_reason(), wakeCause,
@@ -546,6 +631,12 @@ void loop() {
     int sleepMin = net::settings().sleepMinutes;
     // Button 2 held: sleep now, once the button is let go (a held button would wake it at once).
     if (gSystem.takeSleepRequest()) gSleepNow = true;
+    // A tap on the status pill: Wi-Fi on for the web pages; the bottom line says where they are.
+    if (gSystem.takeWebRequest()) { net::openWeb(); gLastUse = millis(); }
+    if (net::webOpen() && net::connected() && strstr(gWebLine, netAddress()) == nullptr)
+        snprintf(gWebLine, sizeof gWebLine, "Web pages: http://%s", netAddress());
+    gSystem.setInfoBanner(!net::webOpen() ? nullptr
+                          : net::connected() ? gWebLine : "Wi-Fi on · connecting…");
     if (gSleepNow && !buttonHeld) deepSleep();
     // Wi-Fi does not hold sleep off (deepSleep switches it off); a sync, the setup network or the
     // web pages in use do.

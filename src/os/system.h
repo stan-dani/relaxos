@@ -64,7 +64,24 @@ public:
     Snapshot snapshot() const;
     void restore(const Snapshot& s);
     // A bar at the bottom over everything ("Asleep since 10:32 · press a button"); null removes it.
-    void setSleepBanner(const char* text);
+    // timeLive: the screen keeps being updated while asleep (the Clock), so the pill keeps its time;
+    // otherwise the pill shows the battery instead of a time that would stop.
+    void setSleepBanner(const char* text, bool timeLive = false);
+    const char* sleepBanner() const { return sleepBanner_; }
+    // A line in the same place while awake ("Web pages: http://..."), nullptr to remove it.
+    void setInfoBanner(const char* text);
+    // While asleep: seconds until the screen needs redrawing (-1 never), and whether Wi-Fi is needed.
+    int wakeIn() const { return appCount_ && !notice_ ? apps_[current_]->wakeIn(now_) : -1; }
+    bool wakeNeedsNetwork() const { return appCount_ && apps_[current_]->wakeNeedsNetwork(); }
+    // After deep sleep: draw the whole screen into the framebuffer without refreshing, to match
+    // what the panel still shows; and the refresh counters to carry over.
+    void renderWithoutRefresh();
+    int partialsSinceFull() const { return refresh_.partialsSinceFull(); }
+    float battery() const { return battery_; }
+    float ghost() const { return refresh_.ghost(); }
+    void restoreRefreshCounters(int partials, float ghost) { refresh_.restoreCounters(partials, ghost); }
+    // A tap on the status pill: the user wants the web pages (Wi-Fi on). Reading clears it.
+    bool takeWebRequest() { bool r = webRequested_; webRequested_ = false; return r; }
     // Button 2 held: the device should go to sleep now (the Sticky: deep sleep). Reading clears it.
     bool takeSleepRequest() { bool r = sleepRequested_; sleepRequested_ = false; return r; }
     static Rect sleepBannerRect() { return Rect(0, kScreenH - 64, kScreenW, 64); }
@@ -110,6 +127,8 @@ private:
     void drawVoice(Canvas& c);
     const char* notice_ = nullptr;
     const char* sleepBanner_ = nullptr;
+    const char* infoBanner_ = nullptr;
+    bool sleepTimeLive_ = false, webRequested_ = false;
     const char* noticeBody_ = nullptr;
     const char* lastAction_ = "none";
 };

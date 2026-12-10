@@ -24,6 +24,10 @@ public:
     void requestFull(const char* reason);
 
     bool pending() const { return full_ || !dirty_.empty(); }
+    // Drop what is pending without refreshing (the frame was drawn only to match the panel).
+    void discard() { full_ = false; dirty_ = Rect(); }
+    // Counters kept through deep sleep, so a full refresh still comes after 20 fast ones.
+    void restoreCounters(int partials, float ghost) { partialsSinceFull_ = partials; ghost_ = ghost; }
     Rect pendingRegion() const { return full_ ? screen() : dirty_; }
 
     // Push pending changes to the panel. A full refresh uses FullGray only when the frame holds grey.

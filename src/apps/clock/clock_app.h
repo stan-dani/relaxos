@@ -9,6 +9,7 @@ public:
     const char* name() const override { return "Clock"; }
     Icon icon() const override { return Icon::Clock; }
     bool pillShowsTime() const override { return !full_; }  // a face already shows the time
+    int wakeIn(const Time& t) const override { return 60 - t.second; }  // every minute
 
 protected:
     const char* subtitle() const override;

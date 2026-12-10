@@ -25,12 +25,20 @@ struct Settings {
 
 Settings& settings();
 void printSettings(HardwareSerial& log);  // serial command 's'
-void begin(System& system, HardwareSerial& log);
+// radio = false: settings and time zone only, no Wi-Fi (a wake from deep sleep that just redraws).
+void begin(System& system, HardwareSerial& log, bool radio = true);
 void loop(System& system);
-// Wi-Fi is only on when needed (phase 5). poke(): the Sticky is in use, keep Wi-Fi on 3 minutes.
+// Wi-Fi is only on when needed (phase 5): for syncs, and the web pages (openWeb). poke(): on for a while.
 void poke();
 bool radioActive();          // Wi-Fi on (or the setup network): the chip must not light-sleep
-bool busy();                 // setup network, a sync, or the web pages used in the last minute: no deep sleep
+bool busy();                 // setup network, a sync, or the web pages switched on: no deep sleep
+// Wi-Fi is off while the Sticky is used; a tap on the status pill switches it on for the web pages
+// for 5 minutes (each visit to a page extends that).
+void openWeb();
+bool webOpen();
+bool connected();
+int syncs();                 // syncs done since start
+bool timeSynced();           // the clock was set from the internet since start
 void setLowBattery(bool low);  // below 15%: sync every 2 hours instead of 30 minutes
 bool online();
 // Local time from the internet clock; false until it has synced once.

@@ -9,6 +9,9 @@ class WeatherApp : public GalleryApp {
 public:
     const char* name() const override { return "Weather"; }
     Icon icon() const override { return Icon::Weather; }
+    // Asleep: once an hour, with fresh data (a full refresh then: the data changes).
+    int wakeIn(const Time& t) const override { return (59 - t.minute) * 60 + (60 - t.second) + 30; }
+    bool wakeNeedsNetwork() const override { return true; }
 
 protected:
     const char* subtitle() const override;

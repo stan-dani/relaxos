@@ -162,6 +162,13 @@ void System::handle(const InputEvent& e) {
         return;
     }
     if (!appCount_) return;
+    if (e.action == Action::Tap && !dockOpen_) {  // the status pill: Wi-Fi for the web pages
+        Rect p = StatusPill::bounds(kScreenW);
+        if (e.x >= p.x - 16 && e.x < p.right() + 16 && e.y >= p.y - 16 && e.y < p.bottom() + 16) {
+            webRequested_ = true;
+            return;
+        }
+    }
 
     // Button 2: the dock, forward in a loop. The first press opens it on the next app.
     if (e.action == Action::DockNext) {
@@ -215,7 +222,8 @@ void System::render() {
     canvas_.clear(kPaper);
     if (appCount_) apps_[current_]->draw(canvas_, *this);
     TextBuf<8> text;
-    if (!appCount_ || apps_[current_]->pillShowsTime()) text.num(now_.hour, 2).add(":").num(now_.minute, 2);
+    bool timeStops = sleepBanner_ && !sleepTimeLive_;  // asleep with no updates: no frozen time
+    if (!appCount_ || (apps_[current_]->pillShowsTime() && !timeStops)) text.num(now_.hour, 2).add(":").num(now_.minute, 2);
     else text.num((int)(battery_ * 100 + 0.5f)).add("%");
     Rect pill = StatusPill::bounds(kScreenW);
     if (voice_ != Voice::Idle) drawVoice(canvas_);
@@ -228,11 +236,12 @@ void System::render() {
     }
     StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
     if (dockOpen_ && !notice_ && voice_ == Voice::Idle) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
-    if (sleepBanner_) {
+    if (sleepBanner_ || infoBanner_) {
+        const char* line = sleepBanner_ ? sleepBanner_ : infoBanner_;
         Rect b = sleepBannerRect();
         canvas_.fillRect(b, kInk);
-        int w = Canvas::measure(F20_4, sleepBanner_);
-        canvas_.text(F20_4, (kScreenW - w) / 2, b.y + 40, sleepBanner_, kPaper);
+        int w = Canvas::measure(F20_4, line);
+        canvas_.text(F20_4, (kScreenW - w) / 2, b.y + 40, line, kPaper);
     }
     canvas_.resetClip();
 }
@@ -274,6 +283,18 @@ void System::clearNotice() {
     refresh_.requestFull("notice closed");
 }
 
+void System::setInfoBanner(const char* text) {
+    if (text == infoBanner_) return;
+    infoBanner_ = text;
+    refresh_.invalidate(sleepBannerRect(), text ? "info line" : "info line gone");
+}
+
+void System::renderWithoutRefresh() {
+    refresh_.requestFull("match the panel");
+    render();
+    refresh_.discard();
+}
+
 System::Snapshot System::snapshot() const {
     Snapshot s;
     s.app = current_;
@@ -288,7 +309,10 @@ void System::restore(const Snapshot& s) {
     refresh_.requestFull("restored after sleep");
 }
 
-void System::setSleepBanner(const char* text) {
+void System::setSleepBanner(const char* text, bool timeLive) {
+    if (text == sleepBanner_ && timeLive == sleepTimeLive_) return;  // (already on screen)
+    if (sleepTimeLive_ != timeLive) invalidatePill("pill while asleep");
+    sleepTimeLive_ = timeLive;
     sleepBanner_ = text;
     refresh_.invalidate(sleepBannerRect(), text ? "asleep" : "awake");
 }

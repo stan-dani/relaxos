@@ -38,6 +38,11 @@ public:
     virtual void onIdle(Context& ctx) { (void)ctx; }
     // True while onIdle() still has work: the Sticky does not sleep meanwhile.
     virtual bool busy() const { return false; }
+    // While the device sleeps: seconds until this screen needs redrawing (-1: never, it does not
+    // change on its own). The Clock asks for the next minute, Weather and Calendar for the next hour.
+    virtual int wakeIn(const Time& t) const { (void)t; return -1; }
+    // That wake needs Wi-Fi first (new weather, calendar).
+    virtual bool wakeNeedsNetwork() const { return false; }
     // What is on screen, as a small number, kept through deep sleep (the chip restarts on waking).
     virtual int saveState() const { return 0; }
     virtual void restoreState(int state) { (void)state; }

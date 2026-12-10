@@ -913,6 +913,24 @@ void Panel_EPaper::updatePartial(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
     _lastResult = driverOperationResult();
 }
 
+bool Panel_EPaper::relaxSeedOld() {  // RelaxOS patch 4
+    if (!_initialized || !_frameBuffer || _bpp != 1) return false;
+    const size_t bufSize = frameBufferSize(), stride = frameStride();
+    if (!_oldFrameBuffer) {
+        _oldFrameBuffer = static_cast<uint8_t*>(allocateEPaperMemory(bufSize));
+        if (!_oldFrameBuffer) return false;
+    }
+    // The same orientation a full refresh stores (see refresh(): rows reversed when mirrored).
+    if (verticalMirror()) {
+        for (uint16_t r = 0; r < _init_height; ++r)
+            memcpy(_oldFrameBuffer + static_cast<size_t>(_init_height - 1 - r) * stride,
+                   _frameBuffer + static_cast<size_t>(r) * stride, stride);
+    } else {
+        memcpy(_oldFrameBuffer, _frameBuffer, bufSize);
+    }
+    return true;
+}
+
 void Panel_EPaper::relaxSleep() {
     if (!_relaxAwake) return;
     ePaperSleep();
