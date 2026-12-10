@@ -7,7 +7,7 @@ one pattern: a list of designs, then one design full screen. See [docs/PLAN.md](
 **Status: phases 0–4 done, phase 5 (power and polish) in progress; open work is in the GitHub
 issues.** It runs on the Sticky: Wi-Fi settings and content pages, weather, an ICS calendar, a
 battery log, light and deep sleep. Reader shows EPUB books added on the content page; Games has
-2048, Minesweeper and Sudoku.
+Chess, 2048, Minesweeper and Sudoku.
 
 ## Browser simulator
 
@@ -39,11 +39,11 @@ src/core/       types, float math, text helpers (no STL, no heap)
 src/hal/        DisplayDriver interface; web/ = simulator exports, sticky/ = device (phase 0 stub)
 src/gfx/        canvas renderer, bitmap fonts, line icons
 src/os/         System, InputManager, RefreshManager, GalleryApp, dock, status pill
-src/apps/       the eight apps (reader/ = Reader, games/ = 2048, Minesweeper, Sudoku)
+src/apps/       the eight apps (reader/ = Reader, games/ = Chess, 2048, Minesweeper, Sudoku)
 src/hal/sticky/reader/  EPUB books on the Sticky; atomic14/ = the book engine (see Credits)
 tools/          font generator, wasm inliner, headless snapshot
 web/            simulator page
-assets/fonts/   Inter and Literata (SIL Open Font License, see LICENSE-*.txt)
+assets/fonts/   Inter, Literata (SIL OFL) and DejaVu Sans (chess pieces); see LICENSE-*.txt
 ```
 
 ## Device build
@@ -64,5 +64,9 @@ touch controller and button pins.
   engine; their licences are next to them in `src/hal/sticky/reader/atomic14/`.
 - **Fonts:** [Inter](https://rsms.me/inter/) for the interface and
   [Literata](https://github.com/googlefonts/literata) for books, both SIL Open Font License 1.1.
+- **Chess engine:** [mcu-max](https://github.com/Gissio/mcu-max) by Gissio (based on H.G. Muller's
+  micro-Max), MIT licence, in `src/apps/games/mcu-max/` with its licence; the board and controls
+  are RelaxOS's. Chess pieces are drawn from the DejaVu Sans symbols (Bitstream Vera licence,
+  `assets/fonts/LICENSE-DejaVu.txt`).
 - **Games:** 2048 follows Gabriele Cirulli's game; Minesweeper and Sudoku are classic puzzles. The
   code is written for RelaxOS.

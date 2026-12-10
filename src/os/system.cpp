@@ -68,6 +68,9 @@ void System::tick(uint32_t ms) {
     // The mock "hears" for 2.5 s after the Listening card is up; the result stays 6 s.
     if (voice_ == Voice::Listening && ms - voiceAt_ > 2500) voiceFinish();
     else if (voice_ == Voice::Result && ms - voiceAt_ > 6000) voiceEnd();
+    // The app's deferred work, once the screen is up to date.
+    if (appCount_ && !refresh_.pending() && !dockOpen_ && !notice_ && voice_ == Voice::Idle && !input_.active())
+        apps_[current_]->onIdle(*this);
 }
 
 void System::voiceStart() {

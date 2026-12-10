@@ -75,6 +75,33 @@ def emit(name, size, font, glyphs):
             f'const Font {name} = {{{name}_glyphs, {len(rows)}, {name}_data, {ascent}, {ascent + descent}, {size}}};\n'), len(data)
 
 
+# Chess pieces from DejaVu Sans (Bitstream Vera licence, LICENSE-DejaVu.txt): the filled symbols
+# U+265A-265F. P52 is each piece's solid silhouette; P52W the same shrunk by 3 px, drawn in white on
+# top for a white piece (a white body with a 3 px black outline: no thin lines for the panel).
+def pieces(size=52, border=3):
+    from PIL import ImageFilter
+    font = ImageFont.truetype(os.path.join(FONT_DIR, 'DejaVuSans.ttf'), size)
+    solid, inner = [], []
+    for cp in range(0x265A, 0x2660):
+        ch = chr(cp)
+        left, top, right, bottom = font.getbbox(ch, anchor='ls')
+        w, h = right - left + 2 * border, bottom - top + 2 * border
+        img = Image.new('L', (w, h), 0)
+        ImageDraw.Draw(img).text((border - left, border - top), ch, font=font, fill=255, anchor='ls')
+        img = img.point(lambda v: 255 if v >= 128 else 0)
+        # Fill holes so the silhouette is solid: flood the outside, everything else is the piece.
+        outside = img.copy()
+        ImageDraw.floodfill(outside, (0, 0), 128)
+        sil = outside.point(lambda v: 0 if v == 128 else 255)
+        ero = sil.filter(ImageFilter.MinFilter(2 * border + 1))
+        adv = round(font.getlength(ch))
+        for dst, im in ((solid, sil), (inner, ero)):
+            px = im.load()
+            levels = [3 if px[x, y] else 0 for y in range(h) for x in range(w)]
+            dst.append((cp, w, h, left - border, top - border, adv, levels))
+    return solid, inner
+
+
 def main():
     out_dir = os.path.join(ROOT, 'src', 'gen')
     os.makedirs(out_dir, exist_ok=True)
@@ -85,6 +112,13 @@ def main():
         font = ImageFont.truetype(os.path.join(FONT_DIR, WEIGHTS[weight]), size)
         code, n = emit(name, size, font, render(font, chars))
         header.append(f'extern const Font {name};\n')
+        body.append(code)
+        total += n
+    solid, inner = pieces()
+    for name, glyphs in (('P52', solid), ('P52W', inner)):
+        font = ImageFont.truetype(os.path.join(FONT_DIR, 'DejaVuSans.ttf'), 52)
+        code, n = emit(name, 52, font, glyphs)
+        header.append(f'extern const Font {name};  // chess pieces, U+265A king .. U+265F pawn\n')
         body.append(code)
         total += n
     header.append('\n}  // namespace relax\n')

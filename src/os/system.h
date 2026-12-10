@@ -32,7 +32,8 @@ public:
     // Nothing waiting: no refresh due, no touch or held button, no dock or voice timer running.
     // The platform may then sleep until the next minute, a button or a touch.
     bool idle() const {
-        return !refresh_.pending() && !input_.active() && !dockOpen_ && voice_ == Voice::Idle;
+        return !refresh_.pending() && !input_.active() && !dockOpen_ && voice_ == Voice::Idle &&
+               !(appCount_ && apps_[current_]->busy());
     }
     void forceFull(const char* reason);
 

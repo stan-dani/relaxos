@@ -33,6 +33,11 @@ public:
     // The voice assistant heard `text` while this app was open. Return true if the app used it
     // (and say where in `where`, "Groceries"); otherwise the system makes it a note.
     virtual bool onVoice(Context& ctx, const char* text, const char*& where) { (void)ctx; (void)text; (void)where; return false; }
+    // Work that should wait until the screen shows the latest change (the computer's chess move
+    // after the player's move is on screen). Called while nothing is waiting to be drawn.
+    virtual void onIdle(Context& ctx) { (void)ctx; }
+    // True while onIdle() still has work: the Sticky does not sleep meanwhile.
+    virtual bool busy() const { return false; }
     // What is on screen, as a small number, kept through deep sleep (the chip restarts on waking).
     virtual int saveState() const { return 0; }
     virtual void restoreState(int state) { (void)state; }

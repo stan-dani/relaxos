@@ -19,6 +19,9 @@ public:
     virtual void newGame(uint32_t seed) = 0;
     virtual void draw(Canvas& c) const = 0;
     virtual bool onEvent(Context& ctx, const InputEvent& e) = 0;
+    // Deferred work once the screen is up to date (the computer's chess move); see App::onIdle.
+    virtual void onIdle(Context& ctx) { (void)ctx; }
+    virtual bool busy() const { return false; }
 
     // Shared layout: a caption, the "New game" button at the top right, the board below.
     static constexpr int kHeaderBaseline = 96;
@@ -84,6 +87,35 @@ private:
     uint8_t given_[81] = {}, value_[81] = {};
     int sel_ = -1;
     Rng rng_;
+    mutable char meta_[24] = {};
+};
+
+// Chess against the Sticky, with the mcu-max engine (by Gissio, MIT; mcu-max/). You play white.
+class Chess : public Game {
+public:
+    static constexpr int kSq = 56, kBoardX = (kScreenW - 8 * 56) / 2, kBoardY = 124;
+    const char* name() const override { return "Chess"; }
+    const char* meta() const override;
+    void newGame(uint32_t seed) override;
+    void draw(Canvas& c) const override;
+    bool onEvent(Context& ctx, const InputEvent& e) override;
+    void onIdle(Context& ctx) override;
+    bool busy() const override { return thinking_; }
+
+private:
+    static Rect squareRect(int file, int rank);  // rank 0 = white's back rank, at the bottom
+    static Rect levelRect() { return Rect(28, 676, 200, 72); }
+    static Rect undoRect() { return Rect(252, 676, 200, 72); }
+    void refreshMoves();  // the legal moves for the side to move
+    void replay();        // rebuild the engine's position from the move history
+    uint8_t moves_[256][2] = {};  // legal moves: from, to (mcu-max squares)
+    int moveCount_ = 0;
+    uint8_t history_[400][2] = {};
+    int played_ = 0;
+    int sel_ = -1;  // selected square (mcu-max), -1 for none
+    int level_ = 1;  // 0 easy, 1 medium, 2 hard
+    bool thinking_ = false;
+    int state_ = 0;  // mcumax_game_state
     mutable char meta_[24] = {};
 };
 

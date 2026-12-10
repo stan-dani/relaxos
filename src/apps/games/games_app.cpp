@@ -2,7 +2,7 @@
 
 namespace relax {
 
-GamesApp::GamesApp() : games_{&g2048_, &mines_, &sudoku_} {
+GamesApp::GamesApp() : games_{&chess_, &g2048_, &mines_, &sudoku_} {
     for (int i = 0; i < kGames; i++) games_[i]->newGame(0x9E3779B9u * (uint32_t)(i + 1));
 }
 
