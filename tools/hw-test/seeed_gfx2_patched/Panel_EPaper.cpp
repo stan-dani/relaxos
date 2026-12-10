@@ -824,6 +824,10 @@ void Panel_EPaper::updatePartial(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
     if (!(relaxKeepAwake && _relaxAwake)) {  // RelaxOS patch 2: already set up for partial
         _driver.wakePartial();
         ePaperSetTemp(_temp);
+    } else {
+        // RelaxOS patch 3: without this the driver skipped its old-image plane and stopped
+        // updating its copy of the screen, so later refreshes left old content behind.
+        _driver.relaxRearmPartial();
     }
     _sleeping = false;
 

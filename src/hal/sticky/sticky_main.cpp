@@ -377,8 +377,8 @@ void setup() {
     gDisplay.setRotation(1);  // portrait, buttons on the right edge (phase 0)
     // Patched Seeed_GFX2: the controller stays awake between fast refreshes while the Sticky is in
     // use (saves its reset and a 100 ms sleep per refresh); lightSleep() puts it to sleep.
-    // Off: keeping the controller awake broke the dock on the device (10 Dec); kept for a later look.
-    static_cast<Panel_EPaper&>(gDisplay.panel()).relaxKeepAwake = false;
+    // Faster fast refreshes (about 0.65 s instead of 0.87 s). Serial 'k' switches it off.
+    static_cast<Panel_EPaper&>(gDisplay.panel()).relaxKeepAwake = true;
 
     pinMode(PIN_TOUCH_POWER, OUTPUT); digitalWrite(PIN_TOUCH_POWER, HIGH);
     delay(250);
