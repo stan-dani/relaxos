@@ -47,19 +47,13 @@ HardwareSerial& gLog = Serial1;
 unsigned long gPanelMs = 0;  // time in flush() (copy + panel refresh), to tell drawing time apart
 
 // Copies the framebuffer region into Seeed_GFX2's buffer and refreshes the panel.
-bool gErased = false;
-uint8_t* gFramebuffer = nullptr;  // the next flush's region was already refreshed to white
-void eraseRegion(const Rect& r, int passes);
+uint8_t* gFramebuffer = nullptr;
 
 class StickyDisplay : public DisplayDriver {
 public:
     int width() const override { return kScreenW; }
     int height() const override { return kScreenH; }
     void flush(const uint8_t* fb, const Rect& r, RefreshMode mode, const char* reason) override {
-        // A new minute: a fast refresh alone leaves the old digit faintly visible (it takes two
-        // more to fade, 10 Dec). Refresh the region to white first, then draw the new time.
-        if (mode == RefreshMode::Partial && strncmp(reason, "minute tick", 11) == 0 && !gErased) eraseRegion(r, 1);
-        gErased = false;
         unsigned long c0 = millis();
         // One address window for the whole region, then the pixels row by row: much faster than
         // drawPixel(), which sets a window per pixel.
@@ -81,33 +75,7 @@ public:
 
 StickyDisplay gDriver;
 
-// Drives a region white (`passes` fast refreshes) before new content is drawn there.
-void eraseRegion(const Rect& r, int passes) {
-    IPanel& panel = gDisplay.panel();
-    for (int p = 0; p < passes; p++) {
-        panel.setAddrWindow(r.x, r.y, r.right() - 1, r.bottom() - 1);
-        for (int i = 0; i < r.w * r.h; i++) panel.writePixel(0xFFFF);
-        gDisplay.refreshPartial(r.x, r.y, r.w, r.h);
-    }
-}
-
 // After deep sleep: put the framebuffer into the display library as what the panel already shows.
-// Diagnostics for timer wakes (10 Dec: old minute digits stayed black): one line per wake in
-// /diag.txt. Serial `w` prints it, `W` clears it.
-char gDiag[200];
-void diagAppend(const char* line) {
-    gLog.printf("[diag] %s\n", line);
-    File f = LittleFS.open("/diag.txt", FILE_APPEND, true);
-    if (!f) { gLog.println("[diag] could not open /diag.txt"); return; }
-    if (f.size() < 16000) f.println(line);
-    f.close();
-}
-long inkPixels(const uint8_t* fb) {
-    long n = 0;
-    for (int i = 0; i < kScreenW * kScreenH; i++) n += fb[i] < 128;
-    return n;
-}
-
 bool seedPanel(const uint8_t* fb) {
     IPanel& panel = gDisplay.panel();
     panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
@@ -514,12 +482,10 @@ void timerWake() {
         gSystem.forceFull("hourly update");
     } else {
         gSystem.renderWithoutRefresh();
-        Panel_EPaper& ep = static_cast<Panel_EPaper&>(gDisplay.panel());
-        long b0 = ep.relaxInk(0), b1 = ep.relaxInk(1);
-        bool ok = seedPanel(gSystem.framebuffer());
-        snprintf(gDiag, sizeof gDiag, "%02d:%02d fbInk=%ld before old=%ld drv=%ld seed=%d old=%ld drv=%ld",
-                 gShownTime.hour, gShownTime.minute, inkPixels(gSystem.framebuffer()), b0, b1, ok,
-                 ep.relaxInk(0), ep.relaxInk(1));
+        // The display driver's copy of the screen is lost in deep sleep: give it what the panel
+        // still shows, so the next fast refresh changes only what differs (10 Dec: without this
+        // the old minute digits were never driven white).
+        if (!seedPanel(gSystem.framebuffer())) gLog.println("[relaxos] could not restore the screen copy");
         gSystem.restoreRefreshCounters(gPartials, gGhost);
     }
     if (syncData || syncTime) {  // Wi-Fi: wait for the sync (at most 20 s)
@@ -537,26 +503,6 @@ void timerWake() {
     gSystem.setTime(t);
     int battery = readBatteryPercent();
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
-    if (!syncData && gSystem.pendingRegion().w > 0) {
-        // The controller compares its old and new picture over the whole panel on every refresh,
-        // and its memory is empty after deep sleep, so the first refresh sends the whole screen
-        // (10 Dec: sending only the time turned the rest to noise). In that pass, what is about to
-        // change is white: the old minute is erased cleanly, then the new one drawn.
-        Rect d = gSystem.pendingRegion();
-        uint8_t* px = gFramebuffer;
-        for (int y = d.y; y < d.bottom(); y++)
-            for (int x = d.x; x < d.right(); x++) px[y * kScreenW + x] = kPaper;
-        IPanel& panel = gDisplay.panel();
-        panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
-        for (int i = 0; i < kScreenW * kScreenH; i++) panel.writePixel(px[i] < 128 ? 0x0000 : 0xFFFF);
-        GfxResult er = gDisplay.refreshPartial(0, 0, kScreenW, kScreenH);
-        gErased = true;
-        Panel_EPaper& ep = static_cast<Panel_EPaper&>(gDisplay.panel());
-        size_t n = strlen(gDiag);
-        snprintf(gDiag + n, sizeof gDiag - n, " | erase %d,%d %dx%d %s old=%ld drv=%ld", d.x, d.y, d.w, d.h,
-                 er ? "ok" : er.message, ep.relaxInk(0), ep.relaxInk(1));
-    }
-    if (!syncData) diagAppend(gDiag);
     gSystem.step();
     gWakeCount++;
     deepSleep();
@@ -679,14 +625,6 @@ void loop() {
         if (ch == 'c') deepClean();
         if (ch == 's') net::printSettings(gLog);
         if (ch == 'b') battlog::print(gLog);
-        if (ch == 'w') {
-            File f = LittleFS.open("/diag.txt", FILE_READ);
-            gLog.println("[diag]");
-            while (f && f.available()) gLog.write(f.read());
-            if (f) f.close();
-            gLog.println("[diag end]");
-        }
-        if (ch == 'W') { LittleFS.remove("/diag.txt"); gLog.println("[diag] cleared"); }
         if (ch == 'B') { battlog::clear(); gLog.println("[battery log] cleared"); logBattery("start"); }
         if (ch == 'k') {  // keep-awake test: faster fast refreshes, broke the dock once (10 Dec)
             Panel_EPaper& p = static_cast<Panel_EPaper&>(gDisplay.panel());
