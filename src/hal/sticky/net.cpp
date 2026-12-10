@@ -485,6 +485,7 @@ void radioOff() {
     WiFi.mode(WIFI_OFF);
     gRadioOn = false;
     gConnected = false;
+    if (gSystem) gSystem->setOnline(false);  // the pill shows Wi-Fi as off again
     if (gLog) gLog->println("[net] Wi-Fi off");
 }
 }  // namespace
