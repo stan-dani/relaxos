@@ -7,6 +7,7 @@
 #   2. In Terminal:  bash setup-mac.sh          (the full hardware test)
 #                or: bash setup-mac.sh screen   (the short screen check: orientation and grey)
 #                or: bash setup-mac.sh os       (RelaxOS itself, from the relaxos folder)
+#                or: bash setup-mac.sh log      (only show RelaxOS's log: no build, no flashing)
 #   3. Follow the prompts on the Sticky's screen and in Terminal.
 set -euo pipefail
 
@@ -15,6 +16,7 @@ TOOLS="$HERE/.tools"
 SKETCH="$HERE/relaxos_hw_test"
 [ "${1:-}" = "screen" ] && SKETCH="$HERE/relaxos_screen_check"
 [ "${1:-}" = "os" ] && SKETCH="$HERE/relaxos"
+[ "${1:-}" = "log" ] && SKETCH="$HERE/relaxos"
 RESULTS="$HERE/results.txt"
 CLI_VERSION="1.3.1"
 FQBN="esp32:esp32:XIAO_ESP32S3:PSRAM=opi"   # Seeed's Sticky guide: board XIAO_ESP32S3, OPI PSRAM
@@ -86,9 +88,11 @@ if ! grep -q "RelaxOS patch 3" "$GFX_DIR/Panel_EPaper.cpp"; then
     cp "$HERE/seeed_gfx2_patched/driver/epaper/Driver_SSD1677.h" "$GFX_DIR/../driver/epaper/"
 fi
 
-# 4. Build
+# 4. Build (not for "log")
+if [ "${1:-}" != "log" ]; then
 say "4/5  Compiling the test sketch"
 A compile --fqbn "$FQBN" "$SKETCH"
+fi
 
 # 5. Find the Sticky's port and flash
 PORT="$(ls /dev/cu.wchusbserial* /dev/cu.usbserial* /dev/cu.usbmodem* 2>/dev/null | head -1 || true)"
@@ -97,10 +101,12 @@ if [ -z "$PORT" ]; then
     echo "Ports seen:"; ls /dev/cu.* 2>/dev/null || true
     exit 1
 fi
+if [ "${1:-}" != "log" ]; then
 say "5/5  Flashing the Sticky on $PORT"
 A upload --fqbn "$FQBN" -p "$PORT" "$SKETCH"
+fi
 
-if [ "${1:-}" = "os" ]; then
+if [ "${1:-}" = "os" ] || [ "${1:-}" = "log" ]; then
     say "RelaxOS is running on the Sticky. Its log is below (Ctrl+C to stop; the Sticky keeps running)."
 else
     say "Test running. Follow the prompts (on the screen and below)."
