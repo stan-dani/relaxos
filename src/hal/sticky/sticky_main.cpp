@@ -334,6 +334,7 @@ void deepSleep() {
     gSleepStage = 1;
     Time t = now();
     snprintf(gBanner, sizeof gBanner, "Asleep since %02d:%02d · press a button", t.hour, t.minute);
+    gSystem.setOnline(false);  // Wi-Fi goes off below: the pill should not show it as on
     gSystem.setSleepBanner(gBanner);
     gSystem.step();
     gSleepStage = 2;
