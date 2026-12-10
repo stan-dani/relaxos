@@ -159,7 +159,9 @@ Built in steps, each flashed and tried on the Sticky:
 - [x] 4.3 Notes, lists and photos edited on the Sticky's content page (/content) and saved on flash;
       ticks on the device are saved too; photos converted in the browser to an e-ink-safe halftone
       (4 x 4 cells: white, corner 2 x 2 dot or full); lists with more than 4 items get list pages.
-- [ ] 4.4 Calendar from an ICS link every 15–30 min.
+- [x] 4.4 Calendar from the ICS link every 20 min (retry after 5), streamed through a tested reader
+      (folding, all-day, UTC, DAILY/WEEKLY/MONTHLY/YEARLY repeats, EXDATE, moved instances,
+      cancelled); 7 days back to 60 ahead, 80 events; samples until a link is set.
 - [ ] 4.5 Voice assistant: hold button 1 to record with the microphone; the audio goes to a
       speech-to-text service and the text goes to the open app (a note, a to-do item). The
       service and its key are set on the settings page.

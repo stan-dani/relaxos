@@ -1,20 +1,23 @@
 #include "calendar_app.h"
 #include "../ui.h"
 #include "../../core/date.h"
+#include "../../core/env.h"
+#include "../../core/store.h"
 #include "../../core/text.h"
 #include "../../gen/fonts.h"
 
 namespace relax {
 
 namespace {
-struct Event {
+// Sample events, placed around the real date; replaced by the ICS feed once the Sticky has one.
+struct Sample {
     int offset;          // days from today; ignored when month is set
     int month, day;      // fixed date (this year), 0 = use offset
     int hour, minute;    // hour < 0 = all day
     const char* title;
     const char* detail;
 };
-const Event kEvents[] = {
+const Sample kSamples[] = {
     {-1, 0, 0, 9, 0, "Dentist call", ""},
     {0, 0, 0, 9, 30, "Dentist call", ""},
     {0, 0, 0, 15, 30, "Pick up kids", ""},
@@ -27,16 +30,50 @@ const Event kEvents[] = {
     {0, 12, 24, -1, 0, "Christmas Eve", ""},
     {0, 12, 31, 20, 0, "New Year’s Eve party", ""},
 };
-constexpr int kEventCount = sizeof(kEvents) / sizeof(kEvents[0]);
 
-Date eventDate(const Event& e, const Date& today) {
-    if (e.month) { Date d; d.day = e.day; d.month = e.month; d.year = today.year; d.weekday = weekdayOf(e.day, e.month, today.year); return d; }
-    return addDays(today, e.offset);
+// One event with a real date, from either source.
+struct Event {
+    Date date;
+    int hour, minute;
+    const char* title;
+    const char* detail;
+};
+constexpr int kMaxEvents = CalendarFeed::kMax;
+Event gEvents[kMaxEvents];
+int gEventCount = 0;
+
+void collect(const Date& today) {
+    gEventCount = 0;
+    const CalendarFeed& feed = calendarFeed();
+    if (feed.valid) {
+        for (int i = 0; i < feed.count && gEventCount < kMaxEvents; i++) {
+            const CalEvent& e = feed.events[i];
+            Event& out = gEvents[gEventCount++];
+            out.date.day = e.day; out.date.month = e.month; out.date.year = e.year;
+            out.date.weekday = weekdayOf(e.day, e.month, e.year);
+            out.hour = e.hour; out.minute = e.minute; out.title = e.title; out.detail = e.detail;
+        }
+        return;
+    }
+    for (const Sample& s : kSamples) {
+        Event& out = gEvents[gEventCount++];
+        if (s.month) { out.date.day = s.day; out.date.month = s.month; out.date.year = today.year; out.date.weekday = weekdayOf(s.day, s.month, today.year); }
+        else out.date = addDays(today, s.offset);
+        out.hour = s.hour; out.minute = s.minute; out.title = s.title; out.detail = s.detail;
+    }
 }
-int eventsOn(const Date& day, const Date& today, const Event** out, int cap) {
+
+int eventsOn(const Date& day, const Event** out, int cap) {
     int n = 0;
-    for (int i = 0; i < kEventCount && n < cap; i++)
-        if (sameDay(eventDate(kEvents[i], today), day)) out[n++] = &kEvents[i];
+    for (int i = 0; i < gEventCount && n < cap; i++)
+        if (sameDay(gEvents[i].date, day)) out[n++] = &gEvents[i];
+    // All-day first, then by time.
+    for (int i = 1; i < n; i++)
+        for (int j = i; j > 0; j--) {
+            int a = out[j - 1]->hour * 60 + out[j - 1]->minute, b = out[j]->hour * 60 + out[j]->minute;
+            if (a <= b) break;
+            const Event* t = out[j]; out[j] = out[j - 1]; out[j - 1] = t;
+        }
     return n;
 }
 void timeText(TextBuf<16>& b, const Event& e) {
@@ -46,8 +83,9 @@ void timeText(TextBuf<16>& b, const Event& e) {
 
 void drawToday(Canvas& c, const Time& t) {
     Date today = dateOf(t);
+    collect(today);
     const Event* ev[8];
-    int n = eventsOn(today, today, ev, 8);
+    int n = eventsOn(today, ev, 8);
     TextBuf<64> head;
     head.add(dayCaps(today.weekday)).add(" ").num(today.day).add(" ").add(monthCaps(today.month)).add(" · ").num(n).add(n == 1 ? " EVENT" : " EVENTS");
     caption(c, kMargin, kTop, head.c_str());
@@ -69,6 +107,7 @@ void drawToday(Canvas& c, const Time& t) {
 
 void drawWeek(Canvas& c, const Time& t) {
     Date today = dateOf(t);
+    collect(today);
     Date mon = addDays(today, -((today.weekday + 6) % 7));
     Date sun = addDays(mon, 6);
     TextBuf<48> head;
@@ -87,7 +126,7 @@ void drawWeek(Canvas& c, const Time& t) {
         num.num(d.day);
         c.text(F34_7, kMargin, y + 70, num.c_str(), fg);
         const Event* ev[4];
-        int n = eventsOn(d, today, ev, 4);
+        int n = eventsOn(d, ev, 4);
         TextBuf<64> line;
         for (int i = 0; i < n && i < 2; i++) {  // two at most, then "+N more"
             if (i) line.add(" · ");
@@ -102,6 +141,7 @@ void drawWeek(Canvas& c, const Time& t) {
 
 void drawMonth(Canvas& c, const Time& t) {
     Date today = dateOf(t);
+    collect(today);
     TextBuf<24> title;
     title.add(monthName(today.month)).add(" ").num(today.year);
     c.text(F34_7, kMargin, 130, title.c_str(), kInk, -0.02f * 34);
@@ -122,10 +162,10 @@ void drawMonth(Canvas& c, const Time& t) {
         Date day = today;
         day.day = d;
         const Event* ev[1];
-        if (eventsOn(day, today, ev, 1) && !isToday) c.disc(cx, cy + 14, 4, kInk);
+        if (eventsOn(day, ev, 1) && !isToday) c.disc(cx, cy + 14, 4, kInk);
     }
     const Event* ev[8];
-    int n = eventsOn(today, today, ev, 8);
+    int n = eventsOn(today, ev, 8);
     TextBuf<120> foot;
     foot.add("Today: ");
     int now = t.hour * 60 + t.minute, shown = 0;
@@ -158,20 +198,20 @@ int upcomingRow(Canvas& c, int y, const Date& d, const Event& e) {
 
 void drawUpcoming(Canvas& c, const Time& t) {
     Date today = dateOf(t);
+    collect(today);
     caption(c, kMargin, kTop, "THIS WEEK");
     int y = 108;
     for (int k = 1; k <= 7; k++) {  // the coming 7 days
         Date d = addDays(today, k);
         const Event* ev[4];
-        int n = eventsOn(d, today, ev, 4);
+        int n = eventsOn(d, ev, 4);
         for (int i = 0; i < n && y < 420; i++) y = upcomingRow(c, y, d, *ev[i]);
     }
     caption(c, kMargin, y + 30, "LATER");
     y += 44;
-    for (int i = 0; i < kEventCount && y < 740; i++) {
-        Date d = eventDate(kEvents[i], today);
-        int ahead = daysBetween(today, d);
-        if (ahead > 7 && ahead <= 60) y = upcomingRow(c, y, d, kEvents[i]);
+    for (int i = 0; i < gEventCount && y < 740; i++) {
+        int ahead = daysBetween(today, gEvents[i].date);
+        if (ahead > 7 && ahead <= 60) y = upcomingRow(c, y, gEvents[i].date, gEvents[i]);
     }
 }
 }  // namespace
@@ -182,11 +222,28 @@ const char* CalendarApp::itemName(int i) const {
 }
 
 const char* CalendarApp::itemMeta(int i) const {
-    static const char* m[4] = {"4 events", "7 days", "This month", "3 weeks"};
+    static char buf[24];
+    if (i == 0) {
+        Date today = dateOf(lastTime_);
+        collect(today);
+        const Event* ev[16];
+        int n = eventsOn(today, ev, 16);
+        TextBuf<24> m;
+        if (n) m.num(n).add(n == 1 ? " event" : " events");
+        else m.add("Free day");
+        copyText(buf, sizeof buf, m.c_str());
+        return buf;
+    }
+    static const char* m[4] = {"", "7 days", "This month", "Next 60 days"};
     return m[i];
 }
 
+const char* CalendarApp::subtitle() const {
+    return calendarFeed().valid ? "Today, week, month, upcoming" : "Sample events · add your calendar link";
+}
+
 void CalendarApp::drawItem(Canvas& c, int i, const Time& t) const {
+    lastTime_ = t;
     switch (i) {
         case 0: drawToday(c, t); break;
         case 1: drawWeek(c, t); break;

@@ -36,6 +36,31 @@ inline Date addDays(Date d, int n) {
     d.weekday = weekdayOf(d.day, d.month, d.year);
     return d;
 }
+// Days since 1970-01-01 (proleptic Gregorian), and back. Fast for any distance.
+inline long dayNumber(int y, int m, int d) {
+    y -= m <= 2;
+    long era = (y >= 0 ? y : y - 399) / 400;
+    long yoe = y - era * 400;
+    long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+inline Date fromDayNumber(long z) {
+    z += 719468;
+    long era = (z >= 0 ? z : z - 146096) / 146097;
+    long doe = z - era * 146097;
+    long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    long y = yoe + era * 400;
+    long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    long mp = (5 * doy + 2) / 153;
+    Date r;
+    r.day = (int)(doy - (153 * mp + 2) / 5 + 1);
+    r.month = (int)(mp < 10 ? mp + 3 : mp - 9);
+    r.year = (int)(y + (r.month <= 2));
+    r.weekday = (int)((z - 719468 + 4) % 7 + 7) % 7;  // 1970-01-01 was a Thursday
+    return r;
+}
+
 inline bool sameDay(const Date& a, const Date& b) { return a.day == b.day && a.month == b.month && a.year == b.year; }
 // Days from a to b (b - a), for dates close together.
 inline int daysBetween(Date a, const Date& b) {

@@ -1,5 +1,5 @@
-// Calendar: Today, Week, Month, Upcoming. Sample events placed around the real date; the ICS link
-// replaces them in phase 4.
+// Calendar: Today, Week, Month, Upcoming. Events from the ICS link set on the settings page (phase 4);
+// sample events placed around the real date until there is one.
 #pragma once
 #include "../../os/gallery.h"
 
@@ -11,11 +11,14 @@ public:
     Icon icon() const override { return Icon::Calendar; }
 
 protected:
-    const char* subtitle() const override { return "Today, week, month, upcoming"; }
+    const char* subtitle() const override;
     int itemCount() const override { return 4; }
     const char* itemName(int i) const override;
     const char* itemMeta(int i) const override;
     void drawItem(Canvas& c, int i, const Time& t) const override;
+
+private:
+    mutable Time lastTime_;
 };
 
 }  // namespace relax

@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <DNSServer.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 #include <LittleFS.h>
 #include <WebServer.h>
@@ -14,6 +15,7 @@
 #include "../../core/env.h"
 #include "../../core/date.h"
 #include "../../core/store.h"
+#include "../../core/ics.h"
 
 namespace relax {
 namespace net {
@@ -35,6 +37,68 @@ uint32_t gRestartMs = 0;
 String gNoticeBody;
 uint32_t gNextWeather = 0;  // millis() of the next forecast fetch; 0 = none planned
 constexpr uint32_t kWeatherEveryMs = 30UL * 60 * 1000, kWeatherRetryMs = 5UL * 60 * 1000;
+uint32_t gNextCalendar = 0;  // millis() of the next calendar fetch; 0 = none planned
+constexpr uint32_t kCalendarEveryMs = 20UL * 60 * 1000, kCalendarRetryMs = 5UL * 60 * 1000;
+
+void utcToLocal(int& y, int& mo, int& d, int& h, int& mi) {
+    // The UTC epoch by hand (mktime would read the time as local), then to local time.
+    long days = dayNumber(y, mo, d);
+    time_t epoch = (time_t)days * 86400 + h * 3600 + mi * 60;
+    struct tm local;
+    localtime_r(&epoch, &local);
+    y = local.tm_year + 1900; mo = local.tm_mon + 1; d = local.tm_mday; h = local.tm_hour; mi = local.tm_min;
+}
+
+// The ICS link: streamed through the reader, never held whole (a calendar can be megabytes).
+bool fetchCalendar() {
+    String url = gSettings.calendarUrl;
+    url.trim();
+    if (!url.length()) return true;  // nothing to fetch
+    if (url.startsWith("webcal://")) url = "https://" + url.substring(9);
+    Time now;
+    if (!localTime(now)) return false;  // needs the date for its window
+    static IcsReader reader;            // big: keep it off the stack
+    static CalendarFeed incoming;
+    WiFiClientSecure secure;
+    secure.setInsecure();  // calendar links are secret URLs; the certificate is not checked
+    WiFiClient plain;
+    HTTPClient http;
+    http.setTimeout(15000);
+    http.useHTTP10(true);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    bool ok = url.startsWith("https") ? http.begin(secure, url) : http.begin(plain, url);
+    if (!ok) return false;
+    int code = http.GET();
+    if (code != 200) {
+        if (gLog) gLog->printf("[net] calendar: HTTP %d\n", code);
+        http.end();
+        return false;
+    }
+    Date today;
+    today.day = now.day; today.month = now.month; today.year = now.year; today.weekday = now.weekday;
+    reader.begin(incoming, today, 7, 60, utcToLocal);
+    WiFiClient* stream = http.getStreamPtr();
+    uint8_t buf[512];
+    size_t total = 0;
+    uint32_t last = millis();
+    while (http.connected() || stream->available()) {
+        int n = stream->available();
+        if (n <= 0) {
+            if (millis() - last > 15000) break;
+            delay(5);
+            continue;
+        }
+        n = stream->readBytes(buf, n > (int)sizeof buf ? (int)sizeof buf : n);
+        reader.feed((const char*)buf, n);
+        total += n;
+        last = millis();
+    }
+    http.end();
+    reader.end();
+    calendarFeed() = incoming;
+    if (gLog) gLog->printf("[net] calendar: %u bytes, %d events read, %d kept\n", (unsigned)total, reader.eventsSeen(), incoming.count);
+    return true;
+}
 
 // Open-Meteo: free, no key. Current conditions, the next 9 hours and 5 days, in local time.
 bool fetchWeather() {
@@ -197,6 +261,7 @@ void handleSave() {
     gSettings.calendarUrl = gServer.arg("ics");
     bool ok = saveSettings();
     gNextWeather = millis() + 1000;  // the city may have changed
+    gNextCalendar = millis() + 3000;  // and the calendar link
     String msg = ok ? (wifiChanged ? "Saved. The Sticky restarts and joins the Wi-Fi network. "
                                      "Then open <b>http://relaxos.local</b> to come back here."
                                    : "Saved.")
@@ -397,6 +462,12 @@ void loop(System& system) {
         bool ok = fetchWeather();
         gNextWeather = millis() + (ok ? kWeatherEveryMs : kWeatherRetryMs);
         if (ok) system.appDataChanged("Weather");
+    }
+    if (gConnected && !gNextCalendar) gNextCalendar = millis() + 6000;  // after the weather
+    if (gConnected && gNextCalendar && (int32_t)(millis() - gNextCalendar) > 0) {
+        bool ok = fetchCalendar();
+        gNextCalendar = millis() + (ok ? kCalendarEveryMs : kCalendarRetryMs);
+        if (ok) system.appDataChanged("Calendar");
     }
     if (!gConnected && !gApOn && gSettings.ssid.length() && millis() - gJoinStarted > kJoinTimeoutMs)
         startSetupNetwork(system);

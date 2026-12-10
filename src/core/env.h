@@ -33,6 +33,24 @@ inline Forecast& forecast() {
     return value;
 }
 
+// Calendar events from the ICS link, filled in by the platform (phase 4), sorted by start.
+struct CalEvent {
+    int year, month, day;
+    int hour, minute;   // hour < 0 = all day
+    char title[48];
+    char detail[40];    // location
+};
+struct CalendarFeed {
+    static constexpr int kMax = 80;
+    bool valid = false;  // false: the Calendar app shows its sample events
+    int count = 0;
+    CalEvent events[kMax];
+};
+inline CalendarFeed& calendarFeed() {
+    static CalendarFeed value;
+    return value;
+}
+
 inline Indoor& indoor() {
     static Indoor value;
     return value;
