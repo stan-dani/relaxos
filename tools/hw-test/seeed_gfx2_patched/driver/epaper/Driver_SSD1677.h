@@ -48,6 +48,12 @@ public:
     void wakeGray() override;
     void wakePartial() override;
     void relaxRearmPartial() override { _partialActive = true; }  // RelaxOS patch 3
+    void relaxSetBaseline(const uint8_t* data, size_t len) override {  // RelaxOS patch 4
+        const size_t fullBytes = ((size_t)(_init_width + 7U) / 8U) * _init_height;
+        if (len < fullBytes) return;
+        ensureBaseline();
+        if (_partialBaseline) memcpy(_partialBaseline, data, fullBytes);
+    }
     void pushColors(const uint8_t* data, uint16_t w, uint16_t h);
     void pushNewColors(const uint8_t* data, size_t len) override;
     void pushOldColors(const uint8_t* data, size_t len) override;

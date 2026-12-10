@@ -21,6 +21,7 @@
 #include <WiFi.h>
 #include <string.h>
 #include "../../os/system.h"
+#include "../../os/status_pill.h"
 #include "../../apps/apps.h"
 #include "../../core/env.h"
 #include "net.h"
@@ -369,7 +370,7 @@ void deepSleep() {
     int wake = net::localTime(t) ? gSystem.wakeIn() : -1;
     bool timeLive = wake >= 0 && wake <= 61;
     if (!gSystem.sleepBanner())  // (a timer wake already shows it) the pill: asleep since
-        snprintf(gBanner, sizeof gBanner, "%02d:%02d", t.hour, t.minute);
+        StatusPill::formatAsleep(gBanner, t);
     gSystem.setOnline(false);  // Wi-Fi goes off below: the pill should not show it as on
     gSystem.setSleepBanner(gBanner, timeLive);
     uint32_t drawStart = millis();

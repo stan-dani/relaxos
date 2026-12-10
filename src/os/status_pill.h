@@ -3,6 +3,7 @@
 // for the rest); inside sit the Wi-Fi fan and the time, or the battery % in the Clock app.
 #pragma once
 #include "../gfx/canvas.h"
+#include "../core/types.h"
 
 namespace relax {
 
@@ -15,7 +16,10 @@ struct StatusPill {
     static void draw(Canvas& c, int x, int y, const char* text, float battery /* 0..1 */, bool online = true);
     // Asleep: a black pill with a white moon and the time it fell asleep ("20:36"), in a white ring
     // so it reads over dark pictures too. Wi-Fi, battery and the time are not live then.
+    // `since` is "20:36\n10.12.26" (time, then date), as `formatAsleep` writes it.
+    // Same outer size as the awake pill (kW x kH).
     static void drawAsleep(Canvas& c, int x, int y, const char* since);
+    static void formatAsleep(char out[24], const Time& t);
 };
 
 }  // namespace relax

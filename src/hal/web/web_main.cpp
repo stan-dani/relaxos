@@ -2,6 +2,7 @@
 // The page (web/simulator.html) calls these exports, reads the framebuffer, and plays back each
 // refresh event with e-ink timing, flashing and ghosting.
 #include "../../os/system.h"
+#include "../../os/status_pill.h"
 #include "../../apps/apps.h"
 #include "../../core/env.h"
 
@@ -77,7 +78,7 @@ void stampStats() {
 using namespace relax;
 
 // Hold button 2 to "sleep": the simulator shows the sleeping pill until the next input.
-char gAsleepSince[8];
+char gAsleepSince[24];
 void wakeIfAsleep() { if (gSystem.sleepBanner()) gSystem.setSleepBanner(nullptr); }
 
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
@@ -126,8 +127,7 @@ EXPORT(relax_tick) void relax_tick(uint32_t ms) {
     gSystem.tick(ms);
     if (gSystem.takeSleepRequest()) {
         Time t = gSystem.time();
-        gAsleepSince[0] = (char)('0' + t.hour / 10); gAsleepSince[1] = (char)('0' + t.hour % 10); gAsleepSince[2] = ':';
-        gAsleepSince[3] = (char)('0' + t.minute / 10); gAsleepSince[4] = (char)('0' + t.minute % 10); gAsleepSince[5] = 0;
+        StatusPill::formatAsleep(gAsleepSince, t);
         gSystem.setSleepBanner(gAsleepSince);
     }
 }

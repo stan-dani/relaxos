@@ -928,6 +928,28 @@ bool Panel_EPaper::relaxSeedOld() {  // RelaxOS patch 4
     } else {
         memcpy(_oldFrameBuffer, _frameBuffer, bufSize);
     }
+    // RelaxOS patch 4b: the SSD1677 driver sends its own copy of the previous frame as the old picture in a fast
+    // refresh (it overrides the one above), so that copy must match too: the frame in the order
+    // a full refresh sends it (mirrored rows bit- and byte-reversed).
+    uint8_t* sent = static_cast<uint8_t*>(allocateEPaperMemory(bufSize));
+    if (!sent) return false;
+    if (horizontalMirror()) {
+        for (uint16_t row = 0; row < _init_height; row++) {
+            const uint8_t* src = _oldFrameBuffer + static_cast<size_t>(row) * stride;
+            uint8_t* dst = sent + static_cast<size_t>(row) * stride;
+            for (size_t col = 0; col < stride; col++) {
+                uint8_t b = src[stride - 1 - col];
+                b = ((b & 0xF0) >> 4) | ((b & 0x0F) << 4);
+                b = ((b & 0xCC) >> 2) | ((b & 0x33) << 2);
+                b = ((b & 0xAA) >> 1) | ((b & 0x55) << 1);
+                dst[col] = b;
+            }
+        }
+    } else {
+        memcpy(sent, _oldFrameBuffer, bufSize);
+    }
+    _driver.relaxSetBaseline(sent, bufSize);
+    free(sent);
     return true;
 }
 

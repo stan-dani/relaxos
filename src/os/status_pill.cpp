@@ -4,17 +4,37 @@
 
 namespace relax {
 
+void StatusPill::formatAsleep(char out[24], const Time& t) {
+    auto two = [](char* p, int v) { p[0] = (char)('0' + v / 10 % 10); p[1] = (char)('0' + v % 10); };
+    two(out, t.hour); out[2] = ':'; two(out + 3, t.minute); out[5] = '\n';
+    two(out + 6, t.day); out[8] = '.'; two(out + 9, t.month); out[11] = '.';
+    two(out + 12, t.year % 100); out[14] = 0;
+}
+
 void StatusPill::drawAsleep(Canvas& c, int x, int y, const char* since) {
-    float rx = x + 1.75f, ry = y + 1.75f, rw = 108.5f, rh = 30.5f, rr = 15.25f;
-    c.fillRoundRect(rx - 3, ry - 3, rw + 6, rh + 6, rr + 3, kPaper);  // white ring
+    // The same outer size as the awake pill (its 3.5 px outline reaches kW x kH): a 2 px white
+    // ring round a black pill, so it reads over dark pictures too.
+    c.fillRoundRect((float)x, (float)y, (float)kW, (float)kH, kH / 2.0f, kPaper);
+    float rx = x + 2.0f, ry = y + 2.0f, rw = kW - 4.0f, rh = kH - 4.0f, rr = rh / 2;
     c.fillRoundRect(rx, ry, rw, rh, rr, kInk);
     // Moon: a white disc with a black disc over its upper right.
-    float mx = rx + 22, my = ry + rh / 2, mr = 9;
+    float mx = rx + 17, my = ry + rh / 2, mr = 8;
     c.disc(mx, my, mr, kPaper);
-    c.disc(mx + 5, my - 4, 7.5f, kInk);
-    int w = Canvas::measure(F17_6, since);
-    int tx = (int)(rx + 38 + (rw - 38 - 12 - w) / 2);
-    c.text(F17_6, tx, (int)(ry + rh / 2 + 6), since, kPaper);
+    c.disc(mx + 4.5f, my - 3.5f, 6.5f, kInk);
+    // Time on top, the date under it, centred in the space right of the moon.
+    char line[24];
+    const char* nl = since;
+    while (*nl && *nl != '\n') nl++;
+    int n = (int)(nl - since) < 23 ? (int)(nl - since) : 23;
+    for (int i = 0; i < n; i++) line[i] = since[i];
+    line[n] = 0;
+    float left = rx + 29, right = rx + rw - 8, mid = (left + right) / 2;
+    if (*nl) {
+        c.text(F15_6, (int)(mid - Canvas::measure(F15_6, line) / 2.0f), (int)(ry + 13), line, kPaper);
+        c.text(F13_6, (int)(mid - Canvas::measure(F13_6, nl + 1) / 2.0f), (int)(ry + 26), nl + 1, kPaper);
+    } else {
+        c.text(F17_6, (int)(mid - Canvas::measure(F17_6, line) / 2.0f), (int)(ry + rh / 2 + 6), line, kPaper);
+    }
 }
 
 void StatusPill::draw(Canvas& c, int x, int y, const char* text, float battery, bool online) {

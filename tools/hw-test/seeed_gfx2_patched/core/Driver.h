@@ -172,6 +172,8 @@ public:
     virtual void wakePartial() { wake(); }
     // RelaxOS patch 3: back into partial mode without a reset (controller kept awake)
     virtual void relaxRearmPartial() {}
+    // RelaxOS patch 4: set the driver's own previous-frame copy (sent order) after deep sleep
+    virtual void relaxSetBaseline(const uint8_t* data, size_t len) { (void)data; (void)len; }
 
     /** Prepare the controller for a fast refresh. */
     virtual void wakeFast() { wake(); }
