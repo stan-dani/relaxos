@@ -431,9 +431,12 @@ void setup() {
     gpio_hold_dis((gpio_num_t)PIN_POWER_LOCK);
     pinMode(PIN_POWER_HOLD, OUTPUT); digitalWrite(PIN_POWER_HOLD, HIGH);
     pinMode(PIN_POWER_LOCK, OUTPUT); digitalWrite(PIN_POWER_LOCK, HIGH);
-    bool wokeFromSleep = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
-    gLog.printf("[relaxos] start: %s (reset reason %d)\n", wokeFromSleep ? "woken by a button from deep sleep" : "power on or reset",
-                (int)esp_reset_reason());
+    // Any wake from deep sleep comes back to the same screen: a button (EXT1), but also e.g. the
+    // USB cable being plugged in, which wakes the chip with another cause (10 Dec).
+    int wakeCause = (int)esp_sleep_get_wakeup_cause();
+    bool wokeFromSleep = esp_reset_reason() == ESP_RST_DEEPSLEEP || wakeCause == ESP_SLEEP_WAKEUP_EXT1;
+    gLog.printf("[relaxos] start: %s (reset reason %d, wake cause %d)\n",
+                wokeFromSleep ? "woken from deep sleep" : "power on or reset", (int)esp_reset_reason(), wakeCause);
     for (int pin : kButtonPins) rtc_gpio_deinit((gpio_num_t)pin);  // back to normal GPIOs
     for (int pin : kButtonPins) pinMode(pin, INPUT_PULLUP);
     attachButtonInterrupts();
@@ -482,7 +485,7 @@ void setup() {
     gSavedMagic = 0;
     {
         char ev[32];
-        snprintf(ev, sizeof ev, "%s r%d s%d", wokeFromSleep ? "wake" : "boot", (int)esp_reset_reason(),
+        snprintf(ev, sizeof ev, "%s r%d c%d s%d", wokeFromSleep ? "wake" : "boot", (int)esp_reset_reason(), wakeCause,
                  gSleepStage >= 0 && gSleepStage <= 7 ? gSleepStage : 0);
         gSleepStage = 0;
         logBattery(ev);
