@@ -96,8 +96,9 @@ void eraseRegion(const Rect& r, int passes) {
 // /diag.txt. Serial `w` prints it, `W` clears it.
 char gDiag[200];
 void diagAppend(const char* line) {
+    gLog.printf("[diag] %s\n", line);
     File f = LittleFS.open("/diag.txt", FILE_APPEND, true);
-    if (!f) return;
+    if (!f) { gLog.println("[diag] could not open /diag.txt"); return; }
     if (f.size() < 16000) f.println(line);
     f.close();
 }
