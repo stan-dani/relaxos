@@ -328,6 +328,7 @@ RTC_DATA_ATTR int gSavedMagic = 0, gSavedApp = 0, gSavedAppState = 0;
 RTC_NOINIT_ATTR int gSleepStage;
 constexpr int kSavedMagic = 0x52454C58;  // "RELX"
 char gBanner[64];
+bool gSleepNow = false;  // button 2 was held: sleep as soon as it is let go
 
 void deepSleep() {
     gSleepStage = 1;
@@ -536,7 +537,12 @@ void loop() {
     }
     bool buttonHeld = gButtonDown[0] || gButtonDown[1] || gButtonDown[2];
     int sleepMin = net::settings().sleepMinutes;
-    if (sleepMin > 0 && gSystem.idle() && !gTouching && !buttonHeld && !net::radioActive() &&
+    // Button 2 held: sleep now, once the button is let go (a held button would wake it at once).
+    if (gSystem.takeSleepRequest()) gSleepNow = true;
+    if (gSleepNow && !buttonHeld) deepSleep();
+    // Wi-Fi does not hold sleep off (deepSleep switches it off); a sync, the setup network or the
+    // web pages in use do.
+    if (sleepMin > 0 && gSystem.idle() && !gTouching && !buttonHeld && !net::busy() &&
         millis() - gLastUse > (uint32_t)sleepMin * 60000UL)
         deepSleep();
     if (gSystem.idle() && !net::radioActive() && !gTouching && !buttonHeld && !gLog.available()) lightSleep();

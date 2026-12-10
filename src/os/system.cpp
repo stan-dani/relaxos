@@ -186,6 +186,7 @@ void System::handle(const InputEvent& e) {
     }
     // Button 1 hold: the voice assistant.
     if (e.action == Action::Voice) { voiceStart(); return; }
+    if (e.action == Action::Sleep) { sleepRequested_ = true; if (dockOpen_) setDock(false, "sleep"); return; }
 
     if (dockOpen_) {
         switch (e.action) {

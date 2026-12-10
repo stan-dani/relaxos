@@ -65,6 +65,8 @@ public:
     void restore(const Snapshot& s);
     // A bar at the bottom over everything ("Asleep since 10:32 · press a button"); null removes it.
     void setSleepBanner(const char* text);
+    // Button 2 held: the device should go to sleep now (the Sticky: deep sleep). Reading clears it.
+    bool takeSleepRequest() { bool r = sleepRequested_; sleepRequested_ = false; return r; }
     static Rect sleepBannerRect() { return Rect(0, kScreenH - 64, kScreenW, 64); }
     bool dockOpen() const { return dockOpen_; }
 
@@ -88,6 +90,7 @@ private:
     App* apps_[kMaxApps] = {};
     int appCount_ = 0, current_ = 0;
     bool dockOpen_ = false;
+    bool sleepRequested_ = false;
     bool dockByButton_ = false;  // opened/moved with button 2: closes after kDockButtonWindowMs
     int dockFocus_ = -1;
     uint32_t now_ms_ = 0, dockUsedAt_ = 0;

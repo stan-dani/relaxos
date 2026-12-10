@@ -176,6 +176,9 @@ Done when: the Sticky runs a day on real data without a cable.
       below 15% battery, and for 3 minutes after the Sticky or its web page is used.
 - [x] Light sleep when idle and Wi-Fi is off: wakes at the next minute, on a button or a touch;
       RAM and screen stay. Processor at 240 MHz: at 80 MHz drawing felt slow, and it sleeps when idle.
+- [x] Sleep sooner: default 3 min (1/3/5/10/30/60/never); Wi-Fi no longer holds deep sleep off
+      (only a sync, the setup network or web use in the last minute); hold button 2 for 1.5 s to
+      sleep at once (after it is let go).
 - [ ] Measure: battery % over a night and a day of normal use (target: weeks, not a night).
       Battery log on flash (/battery.csv): %, voltage, average current, mAh left, Wi-Fi, wakeups;
       every 15 min and at boot, deep sleep and wake. Serial 'b' prints, 'B' clears; /api/battery.

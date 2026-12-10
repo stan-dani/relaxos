@@ -12,7 +12,7 @@ namespace relax {
 
 enum class Action : uint8_t {
     None, Tap, SwipeLeft, SwipeRight, SwipeUp, EdgeSwipe,  // touch
-    Select, Voice, DockNext, Next, Back                      // buttons
+    Select, Voice, DockNext, Next, Back, Sleep               // buttons
 };
 
 // Physical buttons, top to bottom in phone position (confirmed by the phase 0 hardware test):
@@ -34,6 +34,7 @@ public:
         int swipeMin = 80;       // px of travel for a swipe
         int edgeWidth = 24;      // a swipe starting this close to the left edge opens the dock
         uint32_t longPressMs = 600;
+        uint32_t sleepHoldMs = 1500;  // button 2 held this long: sleep now
     };
 
     InputManager() {}
@@ -50,6 +51,7 @@ public:
 
     // The button map: one table, easy to change.
     static Action mapButton(Button b, bool longPress);
+    uint32_t holdMs(Button b) const { return b == Button::Two ? cfg_.sleepHoldMs : cfg_.longPressMs; }
     // A finger is down or a button is held (a long press may still fire): not a time to sleep.
     bool active() const { return touching_ || held_[0] || held_[1] || held_[2]; }
 

@@ -20,7 +20,7 @@ struct Settings {
     String city = "Prague";
     float latitude = 50.08f, longitude = 14.42f;
     String calendarUrl;                         // ICS link (step 4)
-    int sleepMinutes = 10;                      // deep sleep after this long without use; 0 = never
+    int sleepMinutes = 3;                       // deep sleep after this long without use; 0 = never
 };
 
 Settings& settings();
@@ -30,6 +30,7 @@ void loop(System& system);
 // Wi-Fi is only on when needed (phase 5). poke(): the Sticky is in use, keep Wi-Fi on 3 minutes.
 void poke();
 bool radioActive();          // Wi-Fi on (or the setup network): the chip must not light-sleep
+bool busy();                 // setup network, a sync, or the web pages used in the last minute: no deep sleep
 void setLowBattery(bool low);  // below 15%: sync every 2 hours instead of 30 minutes
 bool online();
 // Local time from the internet clock; false until it has synced once.

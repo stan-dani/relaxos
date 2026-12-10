@@ -14,18 +14,19 @@ const char* actionName(Action a) {
         case Action::DockNext: return "dock: next app";
         case Action::Next: return "app: next";
         case Action::Back: return "back";
+        case Action::Sleep: return "sleep now";
         default: return "none";
     }
 }
 
 //            click                         hold
 // 1          select                        voice assistant
-// 2          dock: next app (loops)        (same as click)
+// 2          dock: next app (loops)        sleep now (held 1.5 s)
 // 3          app: next (loops)             back
 Action InputManager::mapButton(Button b, bool longPress) {
     switch (b) {
         case Button::One: return longPress ? Action::Voice : Action::Select;
-        case Button::Two: return Action::DockNext;
+        case Button::Two: return longPress ? Action::Sleep : Action::DockNext;
         case Button::Three: return longPress ? Action::Back : Action::Next;
     }
     return Action::None;
@@ -76,7 +77,7 @@ bool InputManager::buttonUp(Button b, uint32_t ms, InputEvent& out) {
     if (!held_[i]) return false;
     held_[i] = false;
     if (longFired_[i]) return false;  // the long press already acted
-    if (ms - downAt_[i] >= cfg_.longPressMs) {
+    if (ms - downAt_[i] >= holdMs(b)) {
         out.action = mapButton(b, true);  // released before a tick noticed it
         return out.action != Action::None;
     }
@@ -86,7 +87,7 @@ bool InputManager::buttonUp(Button b, uint32_t ms, InputEvent& out) {
 
 bool InputManager::tick(uint32_t ms, InputEvent& out) {
     for (int i = 0; i < 3; i++) {
-        if (held_[i] && !longFired_[i] && ms - downAt_[i] >= cfg_.longPressMs) {
+        if (held_[i] && !longFired_[i] && ms - downAt_[i] >= holdMs((Button)i)) {
             longFired_[i] = true;
             out.action = mapButton((Button)i, true);
             if (out.action != Action::None) return true;

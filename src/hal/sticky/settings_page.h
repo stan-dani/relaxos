@@ -54,6 +54,7 @@ button{width:100%;font:inherit;font-weight:700;padding:14px;border:0;border-radi
 <fieldset><legend>Battery</legend>
 <label for="sleep">Deep sleep when not used for</label>
 <select id="sleep" name="sleep">
+<option value="1">1 minute</option><option value="3">3 minutes</option>
 <option value="5">5 minutes</option><option value="10">10 minutes</option>
 <option value="30">30 minutes</option><option value="60">1 hour</option><option value="0">Never</option>
 </select>

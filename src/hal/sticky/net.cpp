@@ -184,6 +184,7 @@ void loadSettings() {
     gSettings.longitude = doc["lon"] | gSettings.longitude;
     gSettings.calendarUrl = doc["ics"] | "";
     gSettings.sleepMinutes = doc["sleep"] | gSettings.sleepMinutes;
+    if (!doc["sleep2"].is<int>() && gSettings.sleepMinutes == 10) gSettings.sleepMinutes = 3;  // the old default
 }
 
 bool saveSettings() {
@@ -198,6 +199,7 @@ bool saveSettings() {
     doc["lon"] = gSettings.longitude;
     doc["ics"] = gSettings.calendarUrl;
     doc["sleep"] = gSettings.sleepMinutes;
+    doc["sleep2"] = 1;  // saved since the default became 3 minutes
     File f = LittleFS.open(kSettingsFile, "w");
     if (!f) return false;
     serializeJson(doc, f);
@@ -233,7 +235,11 @@ String networkOptions() {
     return o;
 }
 
-void keepAwake() { gAwakeUntil = millis() + kAwakeAfterUseMs; }
+uint32_t gLastWebUse = 0;
+void keepAwake() {
+    gAwakeUntil = millis() + kAwakeAfterUseMs;
+    gLastWebUse = millis();
+}
 
 void logRequest() {
     keepAwake();
@@ -485,6 +491,7 @@ void poke() {
     if (!gRadioOn && !gApOn) radioOn("in use");
 }
 bool radioActive() { return gRadioOn || gApOn; }
+bool busy() { return gApOn || gSyncing || millis() - gLastWebUse < 60000; }
 void setLowBattery(bool low) { gLowBattery = low; }
 
 Settings& settings() { return gSettings; }
