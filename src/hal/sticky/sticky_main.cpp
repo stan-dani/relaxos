@@ -350,6 +350,9 @@ void deepSleep() {
         rtc_gpio_pullup_en((gpio_num_t)pin);
         rtc_gpio_pulldown_dis((gpio_num_t)pin);
     }
+    // The RTC pull-ups only work while the RTC peripherals stay powered; without them the button
+    // lines can float low and wake the chip at once.
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
     esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
     // Keep the power-hold lines high through deep sleep, or the Sticky switches itself off.
     gpio_hold_en((gpio_num_t)PIN_POWER_HOLD);
@@ -418,6 +421,8 @@ void setup() {
     pinMode(PIN_POWER_HOLD, OUTPUT); digitalWrite(PIN_POWER_HOLD, HIGH);
     pinMode(PIN_POWER_LOCK, OUTPUT); digitalWrite(PIN_POWER_LOCK, HIGH);
     bool wokeFromSleep = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
+    gLog.printf("[relaxos] start: %s (reset reason %d)\n", wokeFromSleep ? "woken by a button from deep sleep" : "power on or reset",
+                (int)esp_reset_reason());
     for (int pin : kButtonPins) rtc_gpio_deinit((gpio_num_t)pin);  // back to normal GPIOs
     for (int pin : kButtonPins) pinMode(pin, INPUT_PULLUP);
     attachButtonInterrupts();
