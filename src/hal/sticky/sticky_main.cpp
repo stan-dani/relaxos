@@ -58,7 +58,7 @@ public:
     void flush(const uint8_t* fb, const Rect& r, RefreshMode mode, const char* reason) override {
         // A new minute: a fast refresh alone leaves the old digit faintly visible (it takes two
         // more to fade, 10 Dec). Refresh the region to white first, then draw the new time.
-        if (mode == RefreshMode::Partial && strncmp(reason, "minute tick", 11) == 0 && !gErased) eraseRegion(r, 2);
+        if (mode == RefreshMode::Partial && strncmp(reason, "minute tick", 11) == 0 && !gErased) eraseRegion(r, 1);
         gErased = false;
         unsigned long c0 = millis();
         // One address window for the whole region, then the pixels row by row: much faster than
@@ -81,8 +81,7 @@ public:
 
 StickyDisplay gDriver;
 
-// One fast refresh only partly whitens old black pixels (10 Dec: old digits stayed grey), so the
-// region is driven white `passes` times before the new content is drawn.
+// Drives a region white (`passes` fast refreshes) before new content is drawn there.
 void eraseRegion(const Rect& r, int passes) {
     IPanel& panel = gDisplay.panel();
     for (int p = 0; p < passes; p++) {
@@ -550,7 +549,6 @@ void timerWake() {
         panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
         for (int i = 0; i < kScreenW * kScreenH; i++) panel.writePixel(px[i] < 128 ? 0x0000 : 0xFFFF);
         GfxResult er = gDisplay.refreshPartial(0, 0, kScreenW, kScreenH);
-        eraseRegion(d, 1);  // a second white pass: one leaves the old digits grey
         gErased = true;
         Panel_EPaper& ep = static_cast<Panel_EPaper&>(gDisplay.panel());
         size_t n = strlen(gDiag);
