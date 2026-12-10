@@ -36,11 +36,14 @@ struct Store {
     int photoCount = 0;
     PhotoRec photos[kMaxPhotos];
     bool listsDirty = false;  // a tick on the device: the platform saves the lists
+    bool notesDirty = false;  // a note added on the device (voice): the platform saves the notes
 };
 
 Store& store();
 void seedStore(Store& s);  // the sample notes, lists and pictures
 void copyText(char* dst, int cap, const char* src);
+// Adds a note at the top (newest first); the oldest goes when the store is full.
+void addNoteFirst(const char* from, const char* when, const char* title, const char* body, int voiceSeconds);
 
 // An uploaded picture is 480 x 800 at 1 bit per pixel: 60 bytes a row, top bit = left, 1 = black.
 constexpr int kPhotoBytes = kScreenW / 8 * kScreenH;

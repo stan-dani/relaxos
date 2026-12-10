@@ -83,6 +83,15 @@ private:
     bool hasTime_ = false;
     float battery_ = 0.82f;
     bool online_ = false;
+    // Voice assistant (hold button 1): listening, then the result, each a full-screen card.
+    enum class Voice { Idle, Listening, Result } voice_ = Voice::Idle;
+    uint32_t voiceAt_ = 0;
+    char voiceText_[120] = {0};
+    char voiceWhere_[48] = {0};
+    void voiceStart();
+    void voiceFinish();
+    void voiceEnd();
+    void drawVoice(Canvas& c);
     const char* notice_ = nullptr;
     const char* noticeBody_ = nullptr;
     const char* lastAction_ = "none";

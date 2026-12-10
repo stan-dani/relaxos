@@ -427,9 +427,13 @@ void begin(System& system, HardwareSerial& log) {
 
 void loop(System& system) {
     static uint32_t dirtySince = 0;
-    if (store().listsDirty) {  // a tick on the device: save it a moment later (several ticks, one write)
+    if (store().listsDirty || store().notesDirty) {  // changed on the device: save a moment later, once
         if (!dirtySince) dirtySince = millis();
-        if (millis() - dirtySince > 2000) { storage::saveLists(); dirtySince = 0; }
+        if (millis() - dirtySince > 2000) {
+            if (store().listsDirty) storage::saveLists();
+            if (store().notesDirty) storage::saveNotes();
+            dirtySince = 0;
+        }
     }
     if (gApOn) gDns.processNextRequest();
     if (gServerOn) gServer.handleClient();

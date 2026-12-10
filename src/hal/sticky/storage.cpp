@@ -136,7 +136,7 @@ bool addPhoto(int fileId, const char* name) {
     return true;
 }
 
-void saveNotes() { JsonDocument d; notesTo(d.to<JsonArray>()); writeJson("/notes.json", d); }
+void saveNotes() { JsonDocument d; notesTo(d.to<JsonArray>()); writeJson("/notes.json", d); store().notesDirty = false; }
 void saveLists() { JsonDocument d; listsTo(d.to<JsonArray>()); writeJson("/lists.json", d); store().listsDirty = false; }
 void savePhotos() { JsonDocument d; photosTo(d.to<JsonArray>()); writeJson("/photos.json", d); }
 

@@ -21,6 +21,8 @@ protected:
     const char* itemMeta(int i) const override;
     void drawItem(Canvas& c, int i, const Time& t) const override;
     bool onFullEvent(Context& ctx, const InputEvent& e) override;
+    // With a list open, what was said becomes a new item in it.
+    bool onVoice(Context& ctx, const char* text, const char*& where) override;
     const char* emptyText() const override { return "No lists yet. Make one on the Sticky's web page."; }
 
 private:

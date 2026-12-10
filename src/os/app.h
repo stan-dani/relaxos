@@ -30,6 +30,9 @@ public:
     virtual void onMinute(Context& ctx) { (void)ctx; }
     // The pill shows the time, unless the app already shows it big (then it shows the battery).
     virtual bool pillShowsTime() const { return true; }
+    // The voice assistant heard `text` while this app was open. Return true if the app used it
+    // (and say where in `where`, "Groceries"); otherwise the system makes it a note.
+    virtual bool onVoice(Context& ctx, const char* text, const char*& where) { (void)ctx; (void)text; (void)where; return false; }
 };
 
 }  // namespace relax

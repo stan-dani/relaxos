@@ -20,6 +20,20 @@ void copyText(char* dst, int cap, const char* src) {
     dst[i] = 0;
 }
 
+void addNoteFirst(const char* from, const char* when, const char* title, const char* body, int voiceSeconds) {
+    Store& s = store();
+    int n = s.noteCount < kMaxNotes ? s.noteCount : kMaxNotes - 1;
+    for (int i = n; i > 0; i--) s.notes[i] = s.notes[i - 1];
+    NoteRec& r = s.notes[0];
+    copyText(r.from, sizeof r.from, from);
+    copyText(r.when, sizeof r.when, when);
+    copyText(r.title, sizeof r.title, title);
+    copyText(r.body, sizeof r.body, body);
+    r.voiceSeconds = voiceSeconds;
+    s.noteCount = n + 1;
+    s.notesDirty = true;
+}
+
 namespace {
 void note(Store& s, const char* from, const char* when, const char* title, const char* body, int voice) {
     NoteRec& n = s.notes[s.noteCount++];

@@ -1,4 +1,8 @@
 #include "system.h"
+#include "../core/store.h"
+#include "../core/text.h"
+#include "../core/voice.h"
+#include "../gfx/icons.h"
 #include "../gen/fonts.h"
 #include "dock.h"
 #include "status_pill.h"
@@ -61,6 +65,72 @@ void System::tick(uint32_t ms) {
     if (input_.tick(ms, e)) handle(e);
     if (dockShownPending_) { dockShownPending_ = false; dockUsedAt_ = ms; }
     if (dockOpen_ && dockByButton_ && ms - dockUsedAt_ > kDockButtonWindowMs) setDock(false, "dock timed out");
+    // The mock "hears" for 2.5 s after the Listening card is up; the result stays 6 s.
+    if (voice_ == Voice::Listening && ms - voiceAt_ > 2500) voiceFinish();
+    else if (voice_ == Voice::Result && ms - voiceAt_ > 6000) voiceEnd();
+}
+
+void System::voiceStart() {
+    dockOpen_ = false;
+    voice_ = Voice::Listening;
+    voiceAt_ = now_ms_;
+    refresh_.invalidate(Rect(0, 0, kScreenW, kScreenH), "voice: listening");
+}
+
+void System::voiceFinish() {
+    const char* text = transcribe();
+    copyText(voiceText_, sizeof voiceText_, text);
+    const char* where = nullptr;
+    if (appCount_ && apps_[current_]->onVoice(*this, text, where) && where) {
+        TextBuf<48> w;
+        w.add("Added to ").add(where);
+        copyText(voiceWhere_, sizeof voiceWhere_, w.c_str());
+    } else {
+        // A new note: the first words as its title, stamped with the time.
+        char title[40];
+        int k = 0, words = 0;
+        for (; text[k] && k < 39; k++) {
+            if (text[k] == ' ' && ++words == 4) break;
+            title[k] = text[k];
+        }
+        title[k] = 0;
+        TextBuf<24> when;
+        static const char* months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+        when.num(now_.day).add(" ").add(months[(now_.month + 11) % 12]).add(" ").num(now_.hour, 2).add(":").num(now_.minute, 2);
+        addNoteFirst("Voice", when.c_str(), title, text, 3);
+        copyText(voiceWhere_, sizeof voiceWhere_, "Added to Notes");
+    }
+    voice_ = Voice::Result;
+    voiceAt_ = now_ms_;
+    refresh_.invalidate(Rect(0, 0, kScreenW, kScreenH), "voice: result");
+}
+
+void System::voiceEnd() {
+    voice_ = Voice::Idle;
+    refresh_.invalidate(Rect(0, 0, kScreenW, kScreenH), "voice: done");
+}
+
+void System::drawVoice(Canvas& c) {
+    c.clear(kPaper);
+    if (voice_ == Voice::Listening) {
+        // Microphone: capsule, cradle, stem, base.
+        float cx = kScreenW / 2.0f, cy = 300;
+        c.fillRoundRect(cx - 34, cy - 110, 68, 130, 34, kInk);
+        c.arc(cx, cy - 20, 70, 0, 180, 10, kInk);
+        c.fillRect(Rect((int)cx - 5, (int)cy + 50, 10, 46), kInk);
+        c.fillRoundRect(cx - 50, cy + 92, 100, 12, 6, kInk);
+        int w = Canvas::measure(F38_7, "Listening…");
+        c.text(F38_7, (kScreenW - w) / 2, 500, "Listening…", kInk);
+        if (voiceIsMock())
+            c.textWrapped(F20_4, 28, 580, kScreenW - 56, 30,
+                          "Practice mode: there is no speech-to-text service yet, so a sample sentence is used.", kInk, 4);
+        c.text(F20_4, 28, 760, "Hold button 3 to cancel.", kInk);
+    } else {
+        c.text(F30_7, 28, 150, voiceWhere_, kInk);
+        int lines = c.textWrapped(F34_7, 28, 250, kScreenW - 56, 48, voiceText_, kInk, 8);
+        c.fillRect(Rect(28, 250 + lines * 48, kScreenW - 56, 2), kInk);
+        c.text(F20_4, 28, 760, "Tap to close.", kInk);
+    }
 }
 
 void System::setDock(bool open, const char* reason) {
@@ -103,8 +173,14 @@ void System::handle(const InputEvent& e) {
         dockUsedAt_ = now_ms_;
         return;
     }
-    // Button 1 hold: the voice assistant (speech-to-text service set in Settings, phase 4).
-    if (e.action == Action::Voice) return;
+    // The voice assistant's cards take the input while shown.
+    if (voice_ != Voice::Idle) {
+        if (voice_ == Voice::Result && (e.action == Action::Tap || e.action == Action::Select || e.action == Action::Back)) voiceEnd();
+        else if (voice_ == Voice::Listening && e.action == Action::Back) voiceEnd();  // hold button 3: cancel
+        return;
+    }
+    // Button 1 hold: the voice assistant.
+    if (e.action == Action::Voice) { voiceStart(); return; }
 
     if (dockOpen_) {
         switch (e.action) {
@@ -134,6 +210,7 @@ void System::render() {
     if (!appCount_ || apps_[current_]->pillShowsTime()) text.num(now_.hour, 2).add(":").num(now_.minute, 2);
     else text.num((int)(battery_ * 100 + 0.5f)).add("%");
     Rect pill = StatusPill::bounds(kScreenW);
+    if (voice_ != Voice::Idle) drawVoice(canvas_);
     if (notice_) {
         canvas_.clear(kPaper);
         canvas_.text(F30_7, 28, 150, notice_, kInk);
@@ -142,7 +219,7 @@ void System::render() {
         canvas_.text(F20_4, 28, 740, "Tap to use RelaxOS without Wi-Fi.", kInk);
     }
     StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
-    if (dockOpen_ && !notice_) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
+    if (dockOpen_ && !notice_ && voice_ == Voice::Idle) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
 }
 
 bool System::step() {

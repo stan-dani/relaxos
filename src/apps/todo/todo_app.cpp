@@ -74,4 +74,17 @@ bool TodoApp::onFullEvent(Context& ctx, const InputEvent& e) {
     return true;
 }
 
+bool TodoApp::onVoice(Context& ctx, const char* text, const char*& where) {
+    if (!full_ || index_ >= store().listCount) return false;
+    ListRec& l = store().lists[index_];
+    if (l.count >= kMaxListItems) return false;
+    copyText(l.items[l.count], sizeof l.items[l.count], text);
+    l.done[l.count] = false;
+    l.count++;
+    store().listsDirty = true;
+    where = l.name;
+    ctx.invalidate(Rect(0, 0, kScreenW, kScreenH), "voice item");
+    return true;
+}
+
 }  // namespace relax

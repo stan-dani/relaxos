@@ -162,7 +162,10 @@ Built in steps, each flashed and tried on the Sticky:
 - [x] 4.4 Calendar from the ICS link every 20 min (retry after 5), streamed through a tested reader
       (folding, all-day, UTC, DAILY/WEEKLY/MONTHLY/YEARLY repeats, EXDATE, moved instances,
       cancelled); 7 days back to 60 ahead, 80 events; samples until a link is set.
-- [ ] 4.5 Voice assistant: hold button 1 to record with the microphone; the audio goes to a
+- [x] 4.5 Voice assistant, mock: hold button 1 → Listening card → a sample sentence becomes a new
+      item in the open to-do list, or a new note anywhere else (saved on flash). core/voice.cpp
+      is the one place a real service plugs in.
+- [ ] 4.5b Real voice: record with the microphone; the audio goes to a
       speech-to-text service and the text goes to the open app (a note, a to-do item). The
       service and its key are set on the settings page.
 
