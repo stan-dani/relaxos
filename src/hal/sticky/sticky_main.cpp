@@ -45,11 +45,19 @@ HardwareSerial& gLog = Serial1;
 unsigned long gPanelMs = 0;  // time in flush() (copy + panel refresh), to tell drawing time apart
 
 // Copies the framebuffer region into Seeed_GFX2's buffer and refreshes the panel.
+bool gErased = false;
+uint8_t* gFramebuffer = nullptr;  // the next flush's region was already refreshed to white
+void eraseRegion(const Rect& r);
+
 class StickyDisplay : public DisplayDriver {
 public:
     int width() const override { return kScreenW; }
     int height() const override { return kScreenH; }
     void flush(const uint8_t* fb, const Rect& r, RefreshMode mode, const char* reason) override {
+        // A new minute: a fast refresh alone leaves the old digit faintly visible (it takes two
+        // more to fade, 10 Dec). Refresh the region to white first, then draw the new time.
+        if (mode == RefreshMode::Partial && strncmp(reason, "minute tick", 11) == 0 && !gErased) eraseRegion(r);
+        gErased = false;
         unsigned long c0 = millis();
         // One address window for the whole region, then the pixels row by row: much faster than
         // drawPixel(), which sets a window per pixel.
@@ -70,6 +78,13 @@ public:
 };
 
 StickyDisplay gDriver;
+
+void eraseRegion(const Rect& r) {
+    IPanel& panel = gDisplay.panel();
+    panel.setAddrWindow(r.x, r.y, r.right() - 1, r.bottom() - 1);
+    for (int i = 0; i < r.w * r.h; i++) panel.writePixel(0xFFFF);
+    gDisplay.refreshPartial(r.x, r.y, r.w, r.h);
+}
 
 // After deep sleep: put the framebuffer into the display library as what the panel already shows.
 void seedPanel(const uint8_t* fb) {
@@ -482,10 +497,6 @@ void timerWake() {
         gSystem.renderWithoutRefresh();
         seedPanel(gSystem.framebuffer());
         gSystem.restoreRefreshCounters(gPartials, gGhost);
-        // The controller compares its old and new picture over the whole panel on every refresh,
-        // and its memory is empty after deep sleep: send the whole screen this time (10 Dec: only
-        // the time was sent, the rest of the panel turned to noise).
-        gSystem.invalidateAll("first refresh after deep sleep");
     }
     if (syncData || syncTime) {  // Wi-Fi: wait for the sync (at most 20 s)
         uint32_t t0 = millis();
@@ -502,6 +513,21 @@ void timerWake() {
     gSystem.setTime(t);
     int battery = readBatteryPercent();
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
+    if (!syncData && gSystem.pendingRegion().w > 0) {
+        // The controller compares its old and new picture over the whole panel on every refresh,
+        // and its memory is empty after deep sleep, so the first refresh sends the whole screen
+        // (10 Dec: sending only the time turned the rest to noise). In that pass, what is about to
+        // change is white: the old minute is erased cleanly, then the new one drawn.
+        Rect d = gSystem.pendingRegion();
+        uint8_t* px = gFramebuffer;
+        for (int y = d.y; y < d.bottom(); y++)
+            for (int x = d.x; x < d.right(); x++) px[y * kScreenW + x] = kPaper;
+        IPanel& panel = gDisplay.panel();
+        panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
+        for (int i = 0; i < kScreenW * kScreenH; i++) panel.writePixel(px[i] < 128 ? 0x0000 : 0xFFFF);
+        gDisplay.refreshPartial(0, 0, kScreenW, kScreenH);
+        gErased = true;
+    }
     gSystem.step();
     gWakeCount++;
     deepSleep();
@@ -557,6 +583,7 @@ void setup() {
 
     // 384 KB each, in PSRAM: the framebuffer and a scratch buffer for gallery thumbnails.
     uint8_t* fb = (uint8_t*)ps_malloc(kScreenW * kScreenH);
+    gFramebuffer = fb;
     uint8_t* scratch = (uint8_t*)ps_malloc(kScreenW * kScreenH);
     if (!fb || !scratch) { gLog.println("[relaxos] no PSRAM: enable OPI PSRAM"); return; }
 
