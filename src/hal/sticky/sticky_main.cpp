@@ -93,7 +93,7 @@ void eraseRegion(const Rect& r, int passes) {
 
 // After deep sleep: put the framebuffer into the display library as what the panel already shows.
 // Diagnostics for timer wakes (10 Dec: old minute digits stayed black): one line per wake in
-// /diag.txt. Serial `d` prints it, `D` clears it.
+// /diag.txt. Serial `w` prints it, `W` clears it.
 char gDiag[200];
 void diagAppend(const char* line) {
     File f = LittleFS.open("/diag.txt", FILE_APPEND, true);
@@ -678,14 +678,14 @@ void loop() {
         if (ch == 'c') deepClean();
         if (ch == 's') net::printSettings(gLog);
         if (ch == 'b') battlog::print(gLog);
-        if (ch == 'd') {
+        if (ch == 'w') {
             File f = LittleFS.open("/diag.txt", FILE_READ);
             gLog.println("[diag]");
             while (f && f.available()) gLog.write(f.read());
             if (f) f.close();
             gLog.println("[diag end]");
         }
-        if (ch == 'D') { LittleFS.remove("/diag.txt"); gLog.println("[diag] cleared"); }
+        if (ch == 'W') { LittleFS.remove("/diag.txt"); gLog.println("[diag] cleared"); }
         if (ch == 'B') { battlog::clear(); gLog.println("[battery log] cleared"); logBattery("start"); }
         if (ch == 'k') {  // keep-awake test: faster fast refreshes, broke the dock once (10 Dec)
             Panel_EPaper& p = static_cast<Panel_EPaper&>(gDisplay.panel());
