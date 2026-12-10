@@ -290,6 +290,11 @@ void System::setInfoBanner(const char* text) {
     refresh_.invalidate(sleepBannerRect(), text ? "info line" : "info line gone");
 }
 
+void System::renderPending() {
+    render();
+    refresh_.discard();
+}
+
 void System::renderWithoutRefresh() {
     refresh_.requestFull("match the panel");
     render();

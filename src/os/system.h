@@ -76,6 +76,9 @@ public:
     // After deep sleep: draw the whole screen into the framebuffer without refreshing, to match
     // what the panel still shows; and the refresh counters to carry over.
     void renderWithoutRefresh();
+    // Draws what changed into the framebuffer and forgets the refresh: the caller refreshes the
+    // panel itself (after deep sleep, the whole screen in one pass).
+    void renderPending();
     // A fast refresh of the whole screen at the next step (not a full one).
     void invalidateAll(const char* reason) { refresh_.invalidate(Rect(0, 0, kScreenW, kScreenH), reason); }
     Rect pendingRegion() const { return refresh_.pendingRegion(); }

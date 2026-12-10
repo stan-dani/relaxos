@@ -503,6 +503,16 @@ void timerWake() {
     gSystem.setTime(t);
     int battery = readBatteryPercent();
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
+    if (!syncData && gSystem.pendingRegion().w > 0) {
+        // The first refresh after deep sleep sends the whole screen: a refresh of only the time
+        // turned the rest of the panel to noise (10 Dec, twice). Only changed pixels move.
+        gSystem.renderPending();
+        const uint8_t* px = gSystem.framebuffer();
+        IPanel& panel = gDisplay.panel();
+        panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
+        for (int i = 0; i < kScreenW * kScreenH; i++) panel.writePixel(px[i] < 128 ? 0x0000 : 0xFFFF);
+        gDisplay.refreshPartial(0, 0, kScreenW, kScreenH);
+    }
     gSystem.step();
     gWakeCount++;
     deepSleep();
