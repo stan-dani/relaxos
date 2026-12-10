@@ -61,7 +61,7 @@ the panel updates.
 | Decision | Choice |
 | --- | --- |
 | Language | C++17, no STL and no heap in the core, so the same code builds for ESP32 and WebAssembly |
-| Framework | ESP-IDF via PlatformIO, Arduino as a component |
+| Framework | Arduino (`framework = arduino`) via PlatformIO; ESP-IDF functions called directly where needed (sleep, GPIO hold, RTC GPIO). Move to Arduino as an ESP-IDF component only if something needs `sdkconfig` (offline voice with ESP-SR, say) |
 | UI rendering | Own small renderer |
 | Fonts | Inter pre-rendered to 4-level (2-bit) bitmap fonts at fixed sizes |
 | Icons | Line icons drawn from stroke primitives at any size (changed from pre-rendered bitmaps in phase 1) |
