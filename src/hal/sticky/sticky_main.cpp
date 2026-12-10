@@ -35,21 +35,26 @@ Seeed_GFX gDisplay(Seeed_Product::reTerminal_Sticky);
 BBCapTouch gTouch;
 HardwareSerial& gLog = Serial1;
 
+unsigned long gPanelMs = 0;  // time in flush() (copy + panel refresh), to tell drawing time apart
+
 // Copies the framebuffer region into Seeed_GFX2's buffer and refreshes the panel.
 class StickyDisplay : public DisplayDriver {
 public:
     int width() const override { return kScreenW; }
     int height() const override { return kScreenH; }
     void flush(const uint8_t* fb, const Rect& r, RefreshMode mode, const char* reason) override {
+        unsigned long c0 = millis();
         for (int y = r.y; y < r.bottom(); y++) {
             const uint8_t* row = fb + y * kScreenW;
             for (int x = r.x; x < r.right(); x++) gDisplay.drawPixel(x, y, row[x] < 128 ? TFT_BLACK : TFT_WHITE);
         }
         unsigned long t0 = millis();
+        unsigned long copyMs = t0 - c0;
         // The UI is black and white, so a grey full refresh is drawn as black and white too (v1).
         GfxResult res = mode == RefreshMode::Partial ? gDisplay.refreshPartial(r.x, r.y, r.w, r.h) : gDisplay.refresh();
-        gLog.printf("[refresh] %s %dx%d at %d,%d (%s) %lu ms%s%s\n", refreshModeName(mode), r.w, r.h, r.x, r.y, reason,
-                    millis() - t0, res ? "" : " FAILED: ", res ? "" : res.message);
+        gPanelMs += millis() - c0;
+        gLog.printf("[refresh] %s %dx%d at %d,%d (%s) %lu ms, copy %lu ms%s%s\n", refreshModeName(mode), r.w, r.h, r.x,
+                    r.y, reason, millis() - t0, copyMs, res ? "" : " FAILED: ", res ? "" : res.message);
     }
 };
 
@@ -311,7 +316,6 @@ void setup() {
     pinMode(PIN_POWER_LOCK, OUTPUT); digitalWrite(PIN_POWER_LOCK, HIGH);
     for (int pin : kButtonPins) pinMode(pin, INPUT_PULLUP);
     attachButtonInterrupts();
-    setCpuFrequencyMhz(80);  // plenty for the UI, a third of the power of 240 MHz
     gLog.println("\n[relaxos] starting");
 
     if (!gDisplay.begin()) {
@@ -363,7 +367,14 @@ void loop() {
             net::setLowBattery(battery < 15);
         }
     }
-    gSystem.step();  // draws and refreshes only when something changed
+    {
+        unsigned long s0 = millis();
+        gPanelMs = 0;
+        if (gSystem.step()) {  // draws and refreshes only when something changed
+            unsigned long total = millis() - s0;
+            gLog.printf("[timing] %lu ms in all: drawing %lu ms, panel %lu ms\n", total, total - gPanelMs, gPanelMs);
+        }
+    }
     while (gLog.available()) {
         int ch = gLog.read();
         if (ch == 'd') dumpScreen();

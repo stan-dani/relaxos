@@ -175,7 +175,7 @@ Done when: the Sticky runs a day on real data without a cable.
 - [x] Wi-Fi only when needed: on for the sync (weather and calendar) every 30 minutes, every 2 hours
       below 15% battery, and for 3 minutes after the Sticky or its web page is used.
 - [x] Light sleep when idle and Wi-Fi is off: wakes at the next minute, on a button or a touch;
-      RAM and screen stay. Processor at 80 MHz.
+      RAM and screen stay. Processor at 240 MHz: at 80 MHz drawing felt slow, and it sleeps when idle.
 - [ ] Measure: battery % over a night and a day of normal use (target: weeks, not a night).
 - [ ] If needed: deep sleep at night (screen keeps the clock; wake on button 1 only).
 - [ ] First-launch gesture hints; settings screen on the device.
