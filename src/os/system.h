@@ -29,6 +29,11 @@ public:
     void showNotice(const char* title, const char* body);
     void clearNotice();
     bool noticeShown() const { return notice_ != nullptr; }
+    // Nothing waiting: no refresh due, no touch or held button, no dock or voice timer running.
+    // The platform may then sleep until the next minute, a button or a touch.
+    bool idle() const {
+        return !refresh_.pending() && !input_.active() && !dockOpen_ && voice_ == Voice::Idle;
+    }
     void forceFull(const char* reason);
 
     // Raw input from the hardware layer. `ms` is a monotonic millisecond clock.

@@ -3,6 +3,8 @@
 // First start (no Wi-Fi saved): the Sticky opens an open network "RelaxOS-Setup". Join it on a
 // phone; the settings page opens by itself (captive portal), or go to http://192.168.4.1.
 // Once on Wi-Fi: time from the internet, and the same page at http://relaxos.local.
+// To save battery, Wi-Fi is on only for the sync every 30 minutes and for 3 minutes after the
+// Sticky is used: touch it (or press a button) before opening the page.
 #pragma once
 #if defined(ARDUINO)
 #include <Arduino.h>
@@ -24,6 +26,10 @@ Settings& settings();
 void printSettings(HardwareSerial& log);  // serial command 's'
 void begin(System& system, HardwareSerial& log);
 void loop(System& system);
+// Wi-Fi is only on when needed (phase 5). poke(): the Sticky is in use, keep Wi-Fi on 3 minutes.
+void poke();
+bool radioActive();          // Wi-Fi on (or the setup network): the chip must not light-sleep
+void setLowBattery(bool low);  // below 15%: sync every 2 hours instead of 30 minutes
 bool online();
 // Local time from the internet clock; false until it has synced once.
 bool localTime(Time& out);

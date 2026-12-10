@@ -50,6 +50,8 @@ public:
 
     // The button map: one table, easy to change.
     static Action mapButton(Button b, bool longPress);
+    // A finger is down or a button is held (a long press may still fire): not a time to sleep.
+    bool active() const { return touching_ || held_[0] || held_[1] || held_[2]; }
 
 private:
     Config cfg_;

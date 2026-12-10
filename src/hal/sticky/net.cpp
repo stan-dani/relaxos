@@ -32,6 +32,12 @@ HardwareSerial* gLog = nullptr;
 System* gSystem = nullptr;
 bool gFsOk = false, gApOn = false, gServerOn = false, gConnected = false, gTimeStarted = false;
 uint32_t gJoinStarted = 0;
+// Wi-Fi only when needed (phase 5): on for the sync every 30 min and for 3 min after the Sticky or
+// its web page is used; off otherwise, so the chip can sleep.
+bool gRadioOn = false, gEverConnected = false, gSyncing = false, gLowBattery = false;
+uint32_t gAwakeUntil = 0, gNextSync = 0;
+constexpr uint32_t kAwakeAfterUseMs = 3UL * 60 * 1000;
+constexpr uint32_t kSyncEveryMs = 30UL * 60 * 1000, kSyncEveryLowMs = 120UL * 60 * 1000, kSyncRetryMs = 5UL * 60 * 1000;
 bool gRestartAt = false;
 uint32_t gRestartMs = 0;
 String gNoticeBody;
@@ -223,7 +229,10 @@ String networkOptions() {
     return o;
 }
 
+void keepAwake() { gAwakeUntil = millis() + kAwakeAfterUseMs; }
+
 void logRequest() {
+    keepAwake();
     if (gLog) gLog->printf("[net] request %s %s from %s\n", gServer.method() == HTTP_POST ? "POST" : "GET",
                            gServer.uri().c_str(), gServer.client().remoteIP().toString().c_str());
 }
@@ -298,6 +307,7 @@ void startServer() {
         gServer.send_P(200, "text/html; charset=utf-8", kContentPage);
     });
     gServer.on("/api/data", HTTP_GET, []() {
+        keepAwake();
         String out;
         storage::contentJson(out);
         gServer.send(200, "application/json", out);
@@ -391,7 +401,33 @@ void stopSetupNetwork(System& system) {
     gApOn = false;
     if (system.noticeShown()) system.clearNotice();
 }
+void radioOn(const char* why) {
+    if (gRadioOn || !gSettings.ssid.length()) return;
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(true);  // modem sleep between beacons while connected
+    WiFi.begin(gSettings.ssid.c_str(), gSettings.password.c_str());
+    gRadioOn = true;
+    gJoinStarted = millis();
+    if (gLog) gLog->printf("[net] Wi-Fi on (%s)\n", why);
+}
+
+void radioOff() {
+    if (!gRadioOn || gApOn) return;
+    MDNS.end();
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    gRadioOn = false;
+    gConnected = false;
+    if (gLog) gLog->println("[net] Wi-Fi off");
+}
 }  // namespace
+
+void poke() {
+    keepAwake();
+    if (!gRadioOn && !gApOn) radioOn("in use");
+}
+bool radioActive() { return gRadioOn || gApOn; }
+void setLowBattery(bool low) { gLowBattery = low; }
 
 Settings& settings() { return gSettings; }
 
@@ -418,11 +454,11 @@ void begin(System& system, HardwareSerial& log) {
     WiFi.persistent(false);
     WiFi.setHostname("relaxos");
     if (!gSettings.ssid.length()) { startSetupNetwork(system); return; }
-    WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
-    WiFi.begin(gSettings.ssid.c_str(), gSettings.password.c_str());
-    gJoinStarted = millis();
     log.printf("[net] joining \"%s\"\n", gSettings.ssid.c_str());
+    gNextSync = millis();  // sync as soon as connected
+    keepAwake();
+    radioOn("start");
 }
 
 void loop(System& system) {
@@ -439,42 +475,63 @@ void loop(System& system) {
     if (gServerOn) gServer.handleClient();
     if (gRestartAt && (int32_t)(millis() - gRestartMs) > 0) ESP.restart();
 
-    bool connected = WiFi.status() == WL_CONNECTED;
-    if (connected != gConnected) {
-        gConnected = connected;
-        system.setOnline(connected);
-        if (gLog) gLog->printf("[net] %s %s\n", connected ? "connected" : "disconnected",
-                               connected ? WiFi.localIP().toString().c_str() : "");
+    bool connected = gRadioOn && WiFi.status() == WL_CONNECTED;
+    if (connected && !gConnected) {
+        gConnected = true;
+        gEverConnected = true;
+        system.setOnline(true);
+        if (gLog) gLog->printf("[net] connected %s\n", WiFi.localIP().toString().c_str());
         char* addr = netAddress();
-        if (connected) snprintf(addr, 24, "%s", WiFi.localIP().toString().c_str());
-        else addr[0] = 0;
-        system.forceFull(connected ? "online: address" : "offline");  // the Clock list shows the address
-        if (connected) {
-            if (!gTimeStarted) {
-                configTzTime(gSettings.tz.c_str(), "pool.ntp.org", "time.google.com");
-                gTimeStarted = true;
-            }
-            MDNS.begin("relaxos");
-            MDNS.addService("http", "tcp", 80);
-            startServer();
-            if (gLog) gLog->printf("[net] settings page: http://%s/ (and http://relaxos.local/)\n", WiFi.localIP().toString().c_str());
-            stopSetupNetwork(system);
+        String ip = WiFi.localIP().toString();
+        if (strcmp(addr, ip.c_str()) != 0) {  // the Clock list shows the address: redraw it only if new
+            snprintf(addr, 24, "%s", ip.c_str());
+            system.appDataChanged("Clock");
+        }
+        if (!gTimeStarted) {
+            configTzTime(gSettings.tz.c_str(), "pool.ntp.org", "time.google.com");
+            gTimeStarted = true;
+        }
+        MDNS.begin("relaxos");
+        MDNS.addService("http", "tcp", 80);
+        startServer();
+        if (gLog) gLog->printf("[net] settings page: http://%s/ (and http://relaxos.local/)\n", ip.c_str());
+        stopSetupNetwork(system);
+    } else if (!connected && gConnected && gRadioOn) {
+        gConnected = false;
+        if (gLog) gLog->println("[net] connection lost");
+    }
+
+    // The sync: weather, then calendar, once connected. Also after the settings change.
+    if (gNextWeather && gNextWeather < gNextSync) gNextSync = gNextWeather;
+    if (gNextCalendar && gNextCalendar < gNextSync) gNextSync = gNextCalendar;
+    gNextWeather = gNextCalendar = 0;
+    bool syncDue = gNextSync && (int32_t)(millis() - gNextSync) >= 0;
+    if (syncDue && !gRadioOn && !gApOn) radioOn("sync");
+    if (syncDue && gConnected) {
+        // Time first: the calendar window needs today's date.
+        Time t;
+        uint32_t waitStart = millis();
+        while (!localTime(t) && millis() - waitStart < 5000) delay(50);
+        bool okW = fetchWeather();
+        if (okW) system.appDataChanged("Weather");
+        bool okC = fetchCalendar();
+        if (okC) system.appDataChanged("Calendar");
+        gNextSync = millis() + (okW && okC ? (gLowBattery ? kSyncEveryLowMs : kSyncEveryMs) : kSyncRetryMs);
+    }
+
+    // Could not join.
+    if (gRadioOn && !gConnected && millis() - gJoinStarted > kJoinTimeoutMs) {
+        if (!gEverConnected && !gApOn) startSetupNetwork(system);  // never worked since start: help set it up
+        else if (gEverConnected) {                               // worked before: try again later
+            system.setOnline(false);
+            radioOff();
+            if ((int32_t)(gNextSync - millis()) < (int32_t)kSyncRetryMs) gNextSync = millis() + kSyncRetryMs;
         }
     }
-    if (gConnected && !gNextWeather) gNextWeather = millis() + 3000;  // soon after joining
-    if (gConnected && gNextWeather && (int32_t)(millis() - gNextWeather) > 0) {
-        bool ok = fetchWeather();
-        gNextWeather = millis() + (ok ? kWeatherEveryMs : kWeatherRetryMs);
-        if (ok) system.appDataChanged("Weather");
-    }
-    if (gConnected && !gNextCalendar) gNextCalendar = millis() + 6000;  // after the weather
-    if (gConnected && gNextCalendar && (int32_t)(millis() - gNextCalendar) > 0) {
-        bool ok = fetchCalendar();
-        gNextCalendar = millis() + (ok ? kCalendarEveryMs : kCalendarRetryMs);
-        if (ok) system.appDataChanged("Calendar");
-    }
-    if (!gConnected && !gApOn && gSettings.ssid.length() && millis() - gJoinStarted > kJoinTimeoutMs)
-        startSetupNetwork(system);
+
+    // Nothing to do: Wi-Fi off, so the chip can sleep.
+    bool saving = store().listsDirty || store().notesDirty;
+    if (gRadioOn && gConnected && !gApOn && !saving && !syncDue && (int32_t)(millis() - gAwakeUntil) > 0) radioOff();
 }
 
 bool localTime(Time& out) {

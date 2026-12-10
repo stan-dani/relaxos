@@ -12,6 +12,8 @@
 #include <Seeed_GFX.h>
 #include <Wire.h>
 #include <bb_captouch.h>
+#include <driver/gpio.h>
+#include <esp_sleep.h>
 #include <string.h>
 #include "../../os/system.h"
 #include "../../apps/apps.h"
@@ -164,6 +166,7 @@ void updateClimate() {
 constexpr uint32_t kDebounceMs = 30;
 
 void applyButton(int i, bool down, uint32_t ms) {
+    if (down) net::poke();  // in use: Wi-Fi on for a few minutes (settings page reachable)
     gButtonDown[i] = down;
     gButtonChangedAt[i] = ms;
     if (down) gSystem.buttonDown((Button)i, ms);
@@ -209,6 +212,7 @@ void pollTouch(uint32_t ms) {
         if (y < 0) y = 0;
         if (y >= kScreenH) y = kScreenH - 1;
         if (!gTouching) {
+            net::poke();
             gSystem.touchDown(x, y, ms);
             gLog.printf("[input] touch down at %d,%d (raw %d,%d)\n", x, y, ti.x[0], ti.y[0]);
         }
@@ -220,6 +224,36 @@ void pollTouch(uint32_t ms) {
         gSystem.touchUp(gTouchX, gTouchY, ms);
         gLog.printf("[input] touch up at %d,%d -> %s\n", gTouchX, gTouchY, gSystem.lastAction());
     }
+}
+
+// ---- Light sleep (phase 5) ----
+// With nothing to do and Wi-Fi off, the chip sleeps until the next minute, a button or a touch.
+// RAM and the screen stay as they are; waking takes a few milliseconds.
+void attachButtonInterrupts() {
+    attachInterrupt(digitalPinToInterrupt(kButtonPins[0]), onButton0, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(kButtonPins[1]), onButton1, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(kButtonPins[2]), onButton2, CHANGE);
+}
+
+void lightSleep() {
+    Time t = now();
+    uint32_t sleepMs = (uint32_t)(60 - t.second) * 1000 + 200;  // just past the next minute
+    if (sleepMs > 61000) sleepMs = 61000;
+    gLog.flush();
+    for (int pin : kButtonPins) {
+        detachInterrupt(digitalPinToInterrupt(pin));
+        gpio_wakeup_enable((gpio_num_t)pin, GPIO_INTR_LOW_LEVEL);
+    }
+    // Touch: wake on the opposite of the interrupt line's resting level.
+    int touchIdle = digitalRead(PIN_TOUCH_INT);
+    if (gTouchOk) gpio_wakeup_enable((gpio_num_t)PIN_TOUCH_INT, touchIdle ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+    esp_sleep_enable_timer_wakeup((uint64_t)sleepMs * 1000);
+    esp_light_sleep_start();
+    for (int pin : kButtonPins) gpio_wakeup_disable((gpio_num_t)pin);
+    if (gTouchOk) gpio_wakeup_disable((gpio_num_t)PIN_TOUCH_INT);
+    attachButtonInterrupts();
+    // A button that woke us is still down: the next pollButtons() sees it held.
 }
 
 // Diagnostic (type d + Enter in the serial monitor): compares the RelaxOS framebuffer with what
@@ -276,9 +310,8 @@ void setup() {
     pinMode(PIN_POWER_HOLD, OUTPUT); digitalWrite(PIN_POWER_HOLD, HIGH);
     pinMode(PIN_POWER_LOCK, OUTPUT); digitalWrite(PIN_POWER_LOCK, HIGH);
     for (int pin : kButtonPins) pinMode(pin, INPUT_PULLUP);
-    attachInterrupt(digitalPinToInterrupt(kButtonPins[0]), onButton0, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(kButtonPins[1]), onButton1, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(kButtonPins[2]), onButton2, CHANGE);
+    attachButtonInterrupts();
+    setCpuFrequencyMhz(80);  // plenty for the UI, a third of the power of 240 MHz
     gLog.println("\n[relaxos] starting");
 
     if (!gDisplay.begin()) {
@@ -325,7 +358,10 @@ void loop() {
         lastBattery = ms;
         updateClimate();  // every minute, with the battery
         int battery = readBatteryPercent();
-        if (battery >= 0) gSystem.setBattery(battery / 100.0f);
+        if (battery >= 0) {
+            gSystem.setBattery(battery / 100.0f);
+            net::setLowBattery(battery < 15);
+        }
     }
     gSystem.step();  // draws and refreshes only when something changed
     while (gLog.available()) {
@@ -334,6 +370,8 @@ void loop() {
         if (ch == 'c') deepClean();
         if (ch == 's') net::printSettings(gLog);
     }
-    delay(10);
+    bool buttonHeld = gButtonDown[0] || gButtonDown[1] || gButtonDown[2];
+    if (gSystem.idle() && !net::radioActive() && !gTouching && !buttonHeld && !gLog.available()) lightSleep();
+    else delay(10);
 }
 #endif
