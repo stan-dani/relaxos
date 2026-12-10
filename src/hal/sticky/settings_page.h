@@ -19,6 +19,7 @@ input,select{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;bor
 button{width:100%;font:inherit;font-weight:700;padding:14px;border:0;border-radius:12px;background:#111;color:#fff}
 </style></head><body><main>
 <h1>RelaxOS</h1><p class="status">%STATUS%</p>
+<p><a href="/content" style="font-weight:700;color:#111">Notes, to-do lists and photos →</a></p>
 <form method="post" action="/save">
 <fieldset><legend>Wi-Fi</legend>
 <label for="ssid">Network</label>

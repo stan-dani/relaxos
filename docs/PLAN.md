@@ -156,7 +156,9 @@ Built in steps, each flashed and tried on the Sticky:
       Wi-Fi state in the status pill; the setup network reopens if Wi-Fi fails for 30 s.
 - [x] 4.2 Weather from Open-Meteo every 30 min (retry after 5), for the city set on the settings page;
       the sample forecast stays as the fallback while offline.
-- [ ] 4.3 Notes, lists and photos added on the Sticky's web page and saved on the Sticky.
+- [x] 4.3 Notes, lists and photos edited on the Sticky's content page (/content) and saved on flash;
+      ticks on the device are saved too; photos converted in the browser to an e-ink-safe halftone
+      (4 x 4 cells: white, corner 2 x 2 dot or full); lists with more than 4 items get list pages.
 - [ ] 4.4 Calendar from an ICS link every 15–30 min.
 - [ ] 4.5 Voice assistant: hold button 1 to record with the microphone; the audio goes to a
       speech-to-text service and the text goes to the open app (a note, a to-do item). The

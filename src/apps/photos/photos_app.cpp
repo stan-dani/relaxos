@@ -1,9 +1,11 @@
 #include "photos_app.h"
+#include "../../core/store.h"
+#include "../../core/text.h"
+#include "../../gen/fonts.h"
 
 namespace relax {
 
 namespace {
-const char* kNames[] = {"Mountains", "Sea", "Forest", "City at night"};
 
 // Small deterministic pseudo-random numbers, so a picture looks the same every time.
 struct Rand {
@@ -132,14 +134,41 @@ void city(Canvas& c) {
 }
 }  // namespace
 
-const char* PhotosApp::itemName(int i) const { return kNames[i]; }
+int PhotosApp::itemCount() const { return store().photoCount; }
+const char* PhotosApp::itemName(int i) const { return store().photos[i].name; }
+const char* PhotosApp::itemMeta(int i) const { return store().photos[i].scene >= 0 ? "Sample" : "Yours"; }
+
+const char* PhotosApp::subtitle() const {
+    int n = store().photoCount, mine = 0;
+    for (int i = 0; i < n; i++) mine += store().photos[i].scene < 0 ? 1 : 0;
+    TextBuf<40> s;
+    s.num(n).add(n == 1 ? " photo" : " photos");
+    if (mine) s.add(" · ").num(mine).add(" yours");
+    else s.add(" · sample images");
+    copyText(subtitle_, sizeof subtitle_, s.c_str());
+    return subtitle_;
+}
 
 void PhotosApp::drawItem(Canvas& c, int i, const Time&) const {
-    switch (i) {
-        case 0: mountains(c); break;
-        case 1: sea(c); break;
-        case 2: forest(c); break;
-        default: city(c); break;
+    const PhotoRec& p = store().photos[i];
+    switch (p.scene) {
+        case 0: mountains(c); return;
+        case 1: sea(c); return;
+        case 2: forest(c); return;
+        case 3: city(c); return;
+        default: break;
+    }
+    // An uploaded picture, 1 bit per pixel, read from flash by the platform.
+    static uint8_t bits[kPhotoBytes];
+    PhotoLoader load = photoLoader();
+    if (!load || !load(p.fileId, bits)) {
+        c.text(F22_6, 28, 400, "This photo could not be read.", kInk);
+        return;
+    }
+    for (int y = 0; y < kScreenH; y++) {
+        const uint8_t* row = bits + y * (kScreenW / 8);
+        for (int x = 0; x < kScreenW; x++)
+            if (row[x >> 3] & (0x80 >> (x & 7))) c.plot(x, y, kInk);
     }
 }
 

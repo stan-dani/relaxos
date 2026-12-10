@@ -1,5 +1,6 @@
 // GalleryApp: the pattern every RelaxOS app shares.
-//   List view  - title, subtitle, a 2 x 2 grid of cards, each a live 0.3-scale thumbnail of a design
+//   List view  - title, subtitle, a 2 x 2 grid of cards, each a live 0.3-scale thumbnail of a design;
+//                more than four designs go on further list pages (swipe, or button 3 past the last card)
 //   Full view  - one design fills the screen; swipe or buttons page through the designs
 // An app only says how many designs it has, their names, and how to draw each one full screen.
 #pragma once
@@ -25,7 +26,7 @@ public:
 
 protected:
     virtual const char* subtitle() const = 0;
-    virtual int itemCount() const = 0;  // up to 4 in the list
+    virtual int itemCount() const = 0;
     virtual const char* itemName(int i) const = 0;
     virtual const char* itemMeta(int i) const { (void)i; return ""; }
     virtual void drawItem(Canvas& c, int i, const Time& t) const = 0;
@@ -34,6 +35,8 @@ protected:
     virtual Rect itemMinuteRegion(int i) const { (void)i; return Rect(0, 0, kScreenW, kScreenH); }
     // Input in the full view that paging and back did not use (a tap on a to-do item, say).
     virtual bool onFullEvent(Context& ctx, const InputEvent& e) { (void)ctx; (void)e; return false; }
+    // Shown in the list when there are no designs (no notes yet, say).
+    virtual const char* emptyText() const { return "Nothing here yet."; }
 
     bool full_ = false;
     int index_ = 0;  // the design shown full screen
@@ -43,6 +46,10 @@ private:
     void open(Context& ctx, int i);
     void page(Context& ctx, int delta);
     void moveFocus(Context& ctx, int delta);
+    void listPage(Context& ctx, int delta);
+    void clampToCount();  // the content can shrink (edited on the web page)
+    int pageStart() const { return focus_ / 4 * 4; }  // first item on the list page shown
+    int pageItems() const { int n = itemCount() - pageStart(); return n < 4 ? n : 4; }
     void drawList(Canvas& c, Context& ctx);
     void drawThumbnail(Canvas& c, Context& ctx, int i, const Rect& box);
 };

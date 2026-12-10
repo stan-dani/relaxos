@@ -23,20 +23,40 @@ void GalleryApp::page(Context& ctx, int delta) {
 }
 
 void GalleryApp::moveFocus(Context& ctx, int delta) {
-    int n = itemCount() < 4 ? itemCount() : 4;
+    int n = itemCount();
+    if (n <= 0) return;
     int before = focus_;
     focus_ = (focus_ + delta + n) % n;
-    ctx.invalidate(cardRect(before).unite(cardRect(focus_)), "move focus");
+    if (before / 4 != focus_ / 4) ctx.invalidate(kScreen, "next list page");
+    else ctx.invalidate(cardRect(before % 4).unite(cardRect(focus_ % 4)), "move focus");
+}
+
+void GalleryApp::listPage(Context& ctx, int delta) {
+    int pages = (itemCount() + 3) / 4;
+    if (pages <= 1) return;
+    focus_ = ((focus_ / 4 + delta + pages) % pages) * 4;
+    ctx.invalidate(kScreen, delta > 0 ? "next list page" : "previous list page");
+}
+
+void GalleryApp::clampToCount() {
+    int n = itemCount();
+    if (n <= 0) { full_ = false; index_ = focus_ = 0; return; }
+    if (index_ >= n) index_ = n - 1;
+    if (focus_ >= n) focus_ = n - 1;
 }
 
 bool GalleryApp::onEvent(Context& ctx, const InputEvent& e) {
+    clampToCount();
+    if (itemCount() <= 0) return false;
     if (!full_) {
         switch (e.action) {
             case Action::Tap:
-                for (int i = 0; i < itemCount() && i < 4; i++)
-                    if (cardRect(i).contains(e.x, e.y)) { open(ctx, i); return true; }
+                for (int i = 0; i < pageItems(); i++)
+                    if (cardRect(i).contains(e.x, e.y)) { open(ctx, pageStart() + i); return true; }
                 return false;
             case Action::Next: moveFocus(ctx, +1); return true;
+            case Action::SwipeLeft: listPage(ctx, +1); return true;
+            case Action::SwipeRight: listPage(ctx, -1); return true;
             case Action::Select: open(ctx, focus_); return true;
             default: return false;
         }
@@ -55,15 +75,17 @@ bool GalleryApp::onEvent(Context& ctx, const InputEvent& e) {
 }
 
 void GalleryApp::onMinute(Context& ctx) {
+    clampToCount();
     if (full_) {
         if (itemShowsTime(index_)) ctx.invalidate(itemMinuteRegion(index_), "minute tick");
         return;
     }
-    for (int i = 0; i < itemCount() && i < 4; i++)
-        if (itemShowsTime(i)) ctx.invalidate(cardRect(i), "minute tick (thumbnail)");
+    for (int i = 0; i < pageItems(); i++)
+        if (itemShowsTime(pageStart() + i)) ctx.invalidate(cardRect(i), "minute tick (thumbnail)");
 }
 
 void GalleryApp::draw(Canvas& c, Context& ctx) {
+    clampToCount();
     if (full_) drawItem(c, index_, ctx.time());
     else drawList(c, ctx);
 }
@@ -71,8 +93,14 @@ void GalleryApp::draw(Canvas& c, Context& ctx) {
 void GalleryApp::drawList(Canvas& c, Context& ctx) {
     c.text(F34_7, 28, 24 + F34_7.ascent, name(), kInk, -0.02f * 34);
     c.text(F15_4, 28, 24 + F34_7.lineHeight + 4 + F15_4.ascent, subtitle(), kDim);
-    for (int i = 0; i < itemCount() && i < 4; i++) {
-        Rect r = cardRect(i);
+    if (itemCount() <= 0) {
+        c.textWrapped(F22_6, 28, 180, kScreenW - 56, 32, emptyText(), kInk, 6);
+        return;
+    }
+    int start = pageStart();
+    for (int slot = 0; slot < pageItems(); slot++) {
+        int i = start + slot;
+        Rect r = cardRect(slot);
         bool focus = i == focus_;
         // The focused card (for the buttons) gets a 4 px border instead of 2.
         c.strokeRoundRect(r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f, 17, focus ? 4.0f : 2.0f, kInk);
@@ -82,6 +110,21 @@ void GalleryApp::drawList(Canvas& c, Context& ctx) {
         const char* meta = itemMeta(i);
         int mw = Canvas::measure(F13_4, meta);
         c.text(F13_4, r.right() - 14 - mw, base, meta, kDim);
+    }
+    int pages = (itemCount() + 3) / 4;
+    if (pages > 1) {  // "Page 1 of 2 · swipe for more"
+        char buf[40];
+        int k = 0;
+        const char* a = "Page ";
+        while (*a) buf[k++] = *a++;
+        buf[k++] = (char)('0' + start / 4 + 1);
+        a = " of ";
+        while (*a) buf[k++] = *a++;
+        buf[k++] = (char)('0' + (pages > 9 ? 9 : pages));
+        a = " · swipe for more";
+        while (*a) buf[k++] = *a++;
+        buf[k] = 0;
+        c.text(F15_4, 28, 776, buf, kInk);
     }
 }
 

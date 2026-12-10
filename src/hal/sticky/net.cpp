@@ -9,8 +9,11 @@
 #include <WiFi.h>
 #include <time.h>
 #include "settings_page.h"
+#include "content_page.h"
+#include "storage.h"
 #include "../../core/env.h"
 #include "../../core/date.h"
+#include "../../core/store.h"
 
 namespace relax {
 namespace net {
@@ -24,6 +27,7 @@ Settings gSettings;
 WebServer gServer(80);
 DNSServer gDns;
 HardwareSerial* gLog = nullptr;
+System* gSystem = nullptr;
 bool gFsOk = false, gApOn = false, gServerOn = false, gConnected = false, gTimeStarted = false;
 uint32_t gJoinStarted = 0;
 bool gRestartAt = false;
@@ -207,10 +211,87 @@ void handleSave() {
     }
 }
 
+// ---- Content API: notes, lists, photos ----
+File gUpload;
+int gUploadId = -1;
+size_t gUploadBytes = 0;
+
+bool readBodyArray(JsonDocument& doc) {
+    if (deserializeJson(doc, gServer.arg("plain")) || !doc.is<JsonArray>()) {
+        gServer.send(400, "text/plain", "Expected a JSON list");
+        return false;
+    }
+    return true;
+}
+
 void startServer() {
     if (gServerOn) return;
     gServer.on("/", HTTP_GET, handleRoot);
     gServer.on("/save", HTTP_POST, handleSave);
+    gServer.on("/content", HTTP_GET, []() {
+        logRequest();
+        gServer.send_P(200, "text/html; charset=utf-8", kContentPage);
+    });
+    gServer.on("/api/data", HTTP_GET, []() {
+        String out;
+        storage::contentJson(out);
+        gServer.send(200, "application/json", out);
+    });
+    gServer.on("/api/notes", HTTP_POST, []() {
+        logRequest();
+        JsonDocument doc;
+        if (!readBodyArray(doc)) return;
+        storage::setNotes(doc.as<JsonArrayConst>());
+        storage::saveNotes();
+        if (gSystem) gSystem->appDataChanged("Notes");
+        gServer.send(200, "text/plain", "ok");
+    });
+    gServer.on("/api/lists", HTTP_POST, []() {
+        logRequest();
+        JsonDocument doc;
+        if (!readBodyArray(doc)) return;
+        storage::setLists(doc.as<JsonArrayConst>());
+        storage::saveLists();
+        if (gSystem) gSystem->appDataChanged("To-do");
+        gServer.send(200, "text/plain", "ok");
+    });
+    gServer.on("/api/photos", HTTP_POST, []() {
+        logRequest();
+        JsonDocument doc;
+        if (!readBodyArray(doc)) return;
+        storage::setPhotos(doc.as<JsonArrayConst>());
+        storage::savePhotos();
+        if (gSystem) gSystem->appDataChanged("Photos");
+        gServer.send(200, "text/plain", "ok");
+    });
+    gServer.on(
+        "/api/photo", HTTP_POST,
+        []() {  // after the upload
+            logRequest();
+            if (gUploadId < 0 || gUploadBytes != (size_t)kPhotoBytes) {
+                if (gUploadId >= 0) LittleFS.remove(storage::photoPath(gUploadId));
+                gServer.send(400, "text/plain", "The picture must be 480 x 800 at 1 bit (48000 bytes).");
+            } else if (!storage::addPhoto(gUploadId, gServer.arg("name").c_str())) {
+                LittleFS.remove(storage::photoPath(gUploadId));
+                gServer.send(400, "text/plain", "12 photos at most: delete one first.");
+            } else {
+                if (gSystem) gSystem->appDataChanged("Photos");
+                gServer.send(200, "text/plain", "ok");
+            }
+            gUploadId = -1;
+        },
+        []() {  // the file, in pieces
+            HTTPUpload& up = gServer.upload();
+            if (up.status == UPLOAD_FILE_START) {
+                gUploadId = storage::newPhotoId();
+                gUploadBytes = 0;
+                gUpload = LittleFS.open(storage::photoPath(gUploadId), "w");
+            } else if (up.status == UPLOAD_FILE_WRITE && gUpload) {
+                gUploadBytes += gUpload.write(up.buf, up.currentSize);
+            } else if (up.status == UPLOAD_FILE_END && gUpload) {
+                gUpload.close();
+            }
+        });
     // Captive portal: phones probe a few URLs; send everything to the settings page.
     gServer.onNotFound([]() {
         logRequest();
@@ -262,9 +343,11 @@ bool online() { return gConnected; }
 
 void begin(System& system, HardwareSerial& log) {
     gLog = &log;
+    gSystem = &system;
     gFsOk = LittleFS.begin(true);  // format on first use
     log.printf("[net] storage: %s\n", gFsOk ? "ok" : "FAILED");
     loadSettings();
+    if (gFsOk) storage::load();
     setenv("TZ", gSettings.tz.c_str(), 1);
     tzset();
     WiFi.persistent(false);
@@ -278,6 +361,11 @@ void begin(System& system, HardwareSerial& log) {
 }
 
 void loop(System& system) {
+    static uint32_t dirtySince = 0;
+    if (store().listsDirty) {  // a tick on the device: save it a moment later (several ticks, one write)
+        if (!dirtySince) dirtySince = millis();
+        if (millis() - dirtySince > 2000) { storage::saveLists(); dirtySince = 0; }
+    }
     if (gApOn) gDns.processNextRequest();
     if (gServerOn) gServer.handleClient();
     if (gRestartAt && (int32_t)(millis() - gRestartMs) > 0) ESP.restart();
