@@ -76,6 +76,8 @@ public:
     // After deep sleep: draw the whole screen into the framebuffer without refreshing, to match
     // what the panel still shows; and the refresh counters to carry over.
     void renderWithoutRefresh();
+    // A fast refresh of the whole screen at the next step (not a full one).
+    void invalidateAll(const char* reason) { refresh_.invalidate(Rect(0, 0, kScreenW, kScreenH), reason); }
     int partialsSinceFull() const { return refresh_.partialsSinceFull(); }
     float battery() const { return battery_; }
     float ghost() const { return refresh_.ghost(); }

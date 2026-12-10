@@ -482,6 +482,10 @@ void timerWake() {
         gSystem.renderWithoutRefresh();
         seedPanel(gSystem.framebuffer());
         gSystem.restoreRefreshCounters(gPartials, gGhost);
+        // The controller compares its old and new picture over the whole panel on every refresh,
+        // and its memory is empty after deep sleep: send the whole screen this time (10 Dec: only
+        // the time was sent, the rest of the panel turned to noise).
+        gSystem.invalidateAll("first refresh after deep sleep");
     }
     if (syncData || syncTime) {  // Wi-Fi: wait for the sync (at most 20 s)
         uint32_t t0 = millis();
