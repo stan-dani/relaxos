@@ -75,11 +75,12 @@ else
     [ -d "$LIBS/ArduinoJson" ] || A lib install ArduinoJson
 fi
 
-# RelaxOS patch for Seeed_GFX2: send the old image on partial refreshes (fixes thin streaks).
-GFX_FILE="$LIBS/Seeed_GFX2/src/panel/Panel_EPaper.cpp"
-if ! grep -q "RelaxOS patch" "$GFX_FILE"; then
-    echo "Patching Seeed_GFX2 (partial refresh old image)"
-    patch -p1 -d "$LIBS/Seeed_GFX2" < "$HERE/seeed_gfx2-partial-old-image.patch" || { echo "The Seeed_GFX2 patch did not apply."; exit 1; }
+# RelaxOS patches for Seeed_GFX2 (in seeed_gfx2_patched/): 1) partial refreshes send the old image
+# (fixes streaks), 2) the controller can stay awake between partial refreshes (faster).
+GFX_DIR="$LIBS/Seeed_GFX2/src/panel"
+if ! grep -q "RelaxOS patch 2" "$GFX_DIR/Panel_EPaper.cpp"; then
+    echo "Updating Seeed_GFX2 with the RelaxOS patches"
+    cp "$HERE/seeed_gfx2_patched/Panel_EPaper.cpp" "$HERE/seeed_gfx2_patched/Panel_EPaper.h" "$GFX_DIR/"
 fi
 
 # 4. Build

@@ -10,6 +10,7 @@
 #if defined(ARDUINO)
 #include <Arduino.h>
 #include <Seeed_GFX.h>
+#include <panel/Panel_EPaper.h>
 #include <Wire.h>
 #include <bb_captouch.h>
 #include <driver/gpio.h>
@@ -245,6 +246,7 @@ void attachButtonInterrupts() {
 }
 
 void lightSleep() {
+    static_cast<Panel_EPaper&>(gDisplay.panel()).relaxSleep();  // the display controller first
     Time t = now();
     uint32_t sleepMs = (uint32_t)(60 - t.second) * 1000 + 200;  // just past the next minute
     if (sleepMs > 61000) sleepMs = 61000;
@@ -327,6 +329,9 @@ void setup() {
         return;
     }
     gDisplay.setRotation(1);  // portrait, buttons on the right edge (phase 0)
+    // Patched Seeed_GFX2: the controller stays awake between fast refreshes while the Sticky is in
+    // use (saves its reset and a 100 ms sleep per refresh); lightSleep() puts it to sleep.
+    static_cast<Panel_EPaper&>(gDisplay.panel()).relaxKeepAwake = true;
 
     pinMode(PIN_TOUCH_POWER, OUTPUT); digitalWrite(PIN_TOUCH_POWER, HIGH);
     delay(250);

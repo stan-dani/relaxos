@@ -177,6 +177,8 @@ Done when: the Sticky runs a day on real data without a cable.
 - [x] Light sleep when idle and Wi-Fi is off: wakes at the next minute, on a button or a touch;
       RAM and screen stay. Processor at 240 MHz: at 80 MHz drawing felt slow, and it sleeps when idle.
 - [ ] Measure: battery % over a night and a day of normal use (target: weeks, not a night).
+- [x] Faster: draw only the changed region; one panel window for the copy; switching apps with a
+      fast refresh; Seeed_GFX2 patch 2 keeps the controller awake between fast refreshes while in use.
 - [ ] If needed: deep sleep at night (screen keeps the clock; wake on button 1 only).
 - [ ] First-launch gesture hints; settings screen on the device.
 

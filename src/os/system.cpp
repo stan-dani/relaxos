@@ -147,7 +147,9 @@ void System::switchTo(int app) {
     dockFocus_ = -1;
     if (app == current_) { refresh_.invalidate(Dock::region(), "close dock"); return; }
     current_ = app;
-    refresh_.requestFull("switch app");  // the whole screen changes: a full refresh also clears ghosting
+    // A fast refresh of the whole screen (~1 s instead of a 2.2 s flash). Its ghosting counts towards
+    // the budget, so a clean full refresh still comes after a few switches.
+    refresh_.invalidate(Rect(0, 0, kScreenW, kScreenH), "switch app");
 }
 
 void System::handle(const InputEvent& e) {
