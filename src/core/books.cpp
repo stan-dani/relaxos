@@ -20,8 +20,9 @@ const char* const kSample[] = {
     "Open the Sticky's web page in a browser on the same Wi-Fi, go to the content page and add EPUB "
     "files under Books. Books without copy protection work, such as those from Project Gutenberg or "
     "Standard Ebooks.",
-    "The Sticky has about one and a half megabytes for photos and books together, so keep two or three "
-    "books on it at a time and swap them when you finish one.",
+    "With a memory card in the Sticky, books are kept on the card, with room for a whole library. "
+    "You can also copy EPUB files straight into a folder called books on the card. Without a card, "
+    "the Sticky has room for two or three books.",
     "#What is shown",
     "Text is laid out in Literata, a typeface made for reading on screens. Headings, bold and italic "
     "text are kept. Pictures inside books are not shown yet, and neither are tables.",

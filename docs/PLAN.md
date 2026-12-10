@@ -194,6 +194,7 @@ allows, and nobody needs the hints twice.
       and laid out with atomic14's diy-esp32-epub-reader engine (MIT) in Literata; headings, bold,
       italic, justified text; position per book kept on flash; tap halves, swipes or buttons turn
       pages. A sample book in the simulator and while no book is added. Not yet: pictures, tables.
+      Books go on the microSD card (/sd/books, shares the panel's SPI bus) when one is in.
 - [x] Chess against the Sticky: mcu-max engine (MIT), three levels, legal-move dots, undo; the
       engine answers after your move is on screen (App::onIdle).
 - [x] Games: 2048 (arrow pad), Minesweeper (dig/flag, safe first tap), Sudoku (unique puzzles,

@@ -108,7 +108,7 @@ async function upload(){
 }
 async function loadBooks(){
  const b=await (await fetch('/api/books')).json();
- $('bookFree').textContent=Math.round(b.free/1024)+' KB free on the Sticky (shared with photos).';
+ $('bookFree').textContent=b.card?'Books are on the memory card: '+Math.round(b.free/1048576)+' MB free.':Math.round(b.free/1024)+' KB free on the Sticky (shared with photos). Put a memory card in for more books.';
  $('bookList').innerHTML=b.books.map(k=>`<div class="card row"><span style="flex:1">${esc(k.name.replace(/\.epub$/,'').replace(/_/g,' '))} · ${Math.round(k.size/1024)} KB</span><button class="small" onclick="delBook('${encodeURIComponent(k.name)}')">Delete</button></div>`).join('')||'<p>No books yet.</p>';
 }
 async function addBook(){

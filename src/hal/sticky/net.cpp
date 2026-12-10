@@ -402,8 +402,8 @@ void startServer() {
             if (!gBookPath.length()) {
                 gServer.send(400, "text/plain", "Only .epub files can be added.");
             } else if (!gBookOk) {
-                LittleFS.remove(gBookPath);
-                gServer.send(400, "text/plain", "Not enough space on the Sticky: delete a book or a photo first.");
+                reader::files().remove(gBookPath);
+                gServer.send(400, "text/plain", "Not enough space: delete a book first (or put a memory card in the Sticky).");
             } else {
                 reader::refresh();
                 if (gSystem) gSystem->appDataChanged("Reader");
@@ -416,7 +416,7 @@ void startServer() {
             if (up.status == UPLOAD_FILE_START) {
                 gBookPath = reader::bookPath(up.filename);
                 gBookOk = gBookPath.length() > 0;
-                if (gBookOk) gUpload = LittleFS.open(gBookPath, "w");
+                if (gBookOk) gUpload = reader::files().open(gBookPath, "w");
                 gBookOk = gBookOk && gUpload;
             } else if (up.status == UPLOAD_FILE_WRITE && gUpload) {
                 if (gUpload.write(up.buf, up.currentSize) != up.currentSize) gBookOk = false;

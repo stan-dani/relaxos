@@ -11,6 +11,8 @@
 #include <Arduino.h>
 #include <Seeed_GFX.h>
 #include <panel/Panel_EPaper.h>
+#include <bus/Bus_SPI.h>
+#include <SD.h>
 #include <Wire.h>
 #include <bb_captouch.h>
 #include <driver/gpio.h>
@@ -299,6 +301,24 @@ void lightSleep() {
     // A button that woke us is still down: the next pollButtons() sees it held.
 }
 
+// ---- microSD card: books for the Reader ----
+// The slot shares SCK 13 / MOSI 14 / MISO 12 with the panel, so the card uses the panel's SPI bus
+// object (transactions keep the two apart). CS = GPIO8, power enable = GPIO10 (HIGH = on),
+// card detect = GPIO11 (LOW = a card is in). Pins from Seeed's Sticky peripherals guide.
+constexpr int PIN_SD_CS = 8, PIN_SD_POWER = 10, PIN_SD_DETECT = 11;
+bool mountCard() {
+    pinMode(PIN_SD_DETECT, INPUT_PULLUP);
+    if (digitalRead(PIN_SD_DETECT) != LOW) { gLog.println("[sd] no memory card"); return false; }
+    pinMode(PIN_SD_POWER, OUTPUT);
+    digitalWrite(PIN_SD_POWER, HIGH);
+    delay(100);
+    SPIClass* spi = static_cast<Bus_SPI&>(gDisplay.panel().driver().bus()).spiInstance();
+    if (!spi) { gLog.println("[sd] no SPI bus"); return false; }
+    if (!SD.begin(PIN_SD_CS, *spi, 20000000, "/sd", 5)) { gLog.println("[sd] card found but it did not mount (FAT32?)"); return false; }
+    gLog.printf("[sd] memory card: %llu MB, %llu MB free\n", SD.totalBytes() >> 20, (SD.totalBytes() - SD.usedBytes()) >> 20);
+    return true;
+}
+
 // ---- Deep sleep (phase 5) ----
 // After the set time without use: the screen keeps its picture with an "Asleep" bar, everything
 // else switches off, and any button wakes the chip (it restarts, then comes back to the same screen).
@@ -322,6 +342,8 @@ void deepSleep() {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
     digitalWrite(PIN_TOUCH_POWER, LOW);  // touch off
+    SD.end();
+    digitalWrite(PIN_SD_POWER, LOW);     // memory card off
     uint64_t mask = 0;
     for (int pin : kButtonPins) {
         mask |= 1ULL << pin;
@@ -432,7 +454,7 @@ void setup() {
     registerApps(gSystem);
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
     net::begin(gSystem, gLog);
-    reader::begin();  // the Reader's books (after LittleFS is mounted by net::begin)
+    reader::begin(mountCard());  // the Reader's books: on the memory card if there is one, else on flash
     gSystem.setTime(now());
     if (wokeFromSleep && gSavedMagic == kSavedMagic) {
         System::Snapshot snap;

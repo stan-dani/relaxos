@@ -1,5 +1,6 @@
 #include "epub_library.h"
 #include <LittleFS.h>
+#include <SD.h>
 #include "../../../core/books.h"
 #include "../../../gen/fonts.h"
 #include "atomic14/Epub.h"
@@ -11,7 +12,11 @@ namespace reader {
 namespace {
 
 constexpr const char* kDir = "/books";
-constexpr const char* kVfs = "/littlefs";  // where Arduino's LittleFS is mounted for fopen (miniz)
+// Books live on the microSD card when one is in, else on the internal flash. miniz opens files with
+// fopen, so it needs the mount point too.
+bool gOnCard = false;
+fs::FS& store() { return gOnCard ? static_cast<fs::FS&>(SD) : static_cast<fs::FS&>(LittleFS); }
+const char* vfs() { return gOnCard ? "/sd" : "/littlefs"; }
 constexpr int kMaxBooks = 16;
 
 // atomic14's renderer interface, drawing into the Reader's text area with the Literata fonts.
@@ -51,8 +56,8 @@ public:
     void scan() {
         close();
         count_ = 0;
-        LittleFS.mkdir(kDir);
-        File dir = LittleFS.open(kDir);
+        store().mkdir(kDir);
+        File dir = store().open(kDir);
         if (!dir) return;
         for (File f = dir.openNextFile(); f && count_ < kMaxBooks; f = dir.openNextFile()) {
             String n = f.name();
@@ -87,20 +92,20 @@ public:
     }
     const char* error() override { return error_; }
     bool position(int book, int& section, int& page) override {
-        File f = LittleFS.open(posPath(book), "r");
+        File f = store().open(posPath(book), "r");
         if (!f) return false;
         String s = f.readString();
         f.close();
         return sscanf(s.c_str(), "%d %d", &section, &page) == 2;
     }
     void setPosition(int book, int section, int page) override {
-        File f = LittleFS.open(posPath(book), "w");
+        File f = store().open(posPath(book), "w");
         if (!f) return;
         f.printf("%d %d", section, page);
         f.close();
     }
     void forget(const String& name) {  // a deleted book's reading position
-        LittleFS.remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".pos");
+        store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".pos");
     }
 
 private:
@@ -118,7 +123,7 @@ private:
         if (book == openBook_ && epub_) return true;
         close();
         error_ = nullptr;
-        epub_ = new Epub(std::string(kVfs) + kDir + "/" + names_[book].c_str());
+        epub_ = new Epub(std::string(vfs()) + kDir + "/" + names_[book].c_str());
         uint32_t t0 = millis();
         if (!epub_->load()) {
             error_ = "Could not open this book. It may be damaged or copy-protected.";
@@ -164,13 +169,19 @@ void choose() { setLibrary(gBooks.books() > 0 ? static_cast<Library&>(gBooks) : 
 
 }  // namespace
 
-void begin() { gBooks.scan(); choose(); }
+void begin(bool card) {
+    gOnCard = card;
+    gBooks.scan();
+    choose();
+    Serial.printf("[reader] %d books on the %s\n", gBooks.books(), card ? "memory card" : "internal flash");
+}
+fs::FS& files() { return store(); }
 void refresh() { gBooks.scan(); choose(); }
 
 void listJson(String& out) {
     out = "{\"books\":[";
     for (int i = 0; i < gBooks.books(); i++) {
-        File f = LittleFS.open(String(kDir) + "/" + gBooks.file(i), "r");
+        File f = store().open(String(kDir) + "/" + gBooks.file(i), "r");
         if (i) out += ",";
         String n = gBooks.file(i);
         n.replace("\\", "\\\\");
@@ -178,7 +189,8 @@ void listJson(String& out) {
         out += "{\"name\":\"" + n + "\",\"size\":" + String(f ? (unsigned long)f.size() : 0UL) + "}";
         if (f) f.close();
     }
-    out += "],\"free\":" + String((unsigned long)(LittleFS.totalBytes() - LittleFS.usedBytes())) + "}";
+    uint64_t total = gOnCard ? SD.totalBytes() : LittleFS.totalBytes(), used = gOnCard ? SD.usedBytes() : LittleFS.usedBytes();
+    out += "],\"free\":" + String((double)(total - used), 0) + ",\"card\":" + (gOnCard ? "true" : "false") + "}";
 }
 
 String bookPath(const String& uploadName) {
@@ -200,7 +212,7 @@ String bookPath(const String& uploadName) {
 
 bool remove(const String& name) {
     if (name.indexOf('/') >= 0 || !name.endsWith(".epub")) return false;
-    bool ok = LittleFS.remove(String(kDir) + "/" + name);
+    bool ok = store().remove(String(kDir) + "/" + name);
     if (ok) gBooks.forget(name);
     refresh();
     return ok;
