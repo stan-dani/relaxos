@@ -352,9 +352,9 @@ bool fill(uint8_t* g, Rng& rng) {
     while (i < 81 && g[i]) i++;
     if (i == 81) return true;
     int m = candidates(g, i);
-    int order[9];
-    for (int k = 0; k < 9; k++) order[k] = k + 1;
-    for (int k = 8; k > 0; k--) { int j = rng.below(k + 1), t = order[k]; order[k] = order[j]; order[j] = t; }
+    uint8_t order[9];  // small: this recurses up to 81 deep
+    for (int k = 0; k < 9; k++) order[k] = (uint8_t)(k + 1);
+    for (int k = 8; k > 0; k--) { int j = rng.below(k + 1); uint8_t t = order[k]; order[k] = order[j]; order[j] = t; }
     for (int k = 0; k < 9; k++) {
         if (!(m & (1 << order[k]))) continue;
         g[i] = (uint8_t)order[k];

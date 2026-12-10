@@ -385,6 +385,10 @@ void deepClean() {
 
 using namespace relax;
 
+// The main loop's stack: 32 KB instead of Arduino's 8 KB. Sudoku's puzzle generator searches
+// recursively and the book engine lays out long chapters; 8 KB made the Sticky restart (10 Dec).
+SET_LOOP_TASK_STACK_SIZE(32 * 1024);
+
 void setup() {
     gLog.begin(115200, SERIAL_8N1, SERIAL_RX, SERIAL_TX);
     gpio_hold_dis((gpio_num_t)PIN_POWER_HOLD);  // held through deep sleep (see deepSleep)
