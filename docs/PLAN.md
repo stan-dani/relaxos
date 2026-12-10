@@ -204,11 +204,13 @@ allows, and nobody needs the hints twice.
       Boards are kept while the Sticky runs (not through deep sleep yet).
 - [x] Dock fits 8 apps (cells shrink from 110 to 87 px above 6 apps).
 
-### Phase 7 – Habit engine (on-device learning)
+### Phase 7 – Habit engine and sensor features
 
 The Sticky learns when, where and how it is used, suggests the next app, and later opens it by
 itself for rules the user approved. Everything runs on the device: a count-based model of a few KB
-in static arrays (no STL, no heap), no neural network and no cloud.
+in static arrays (no STL, no heap), no neural network and no cloud. The same sensors also drive
+gestures, a learned sleep timeout, smarter full refreshes, room-climate alerts, a battery forecast
+and prefetch.
 
 **Context signals**
 
@@ -285,17 +287,35 @@ trigger; quiet hours and a global switch on the settings page.
 | Settings, export | `net.cpp` next to `/api/battery` |
 | Tests and log replay | `test/test_habit.cpp` in `run-tests.sh` |
 
+**Sensor features**
+
+| Feature | How it works | Where in the code |
+| --- | --- | --- |
+| Flip and tap gestures | IMU hardware interrupts, no ML: face down → do not disturb or focus timer; double tap → next page; pick up → wake | `imu.cpp` raises InputEvents; `System::handle()` acts |
+| Wake on pick-up | IMU interrupt as a deep-sleep wake source next to the buttons; first check on the schematic that GPIO7 carries the IMU interrupt | `deepSleep()` wake mask, `setup()` wake cause |
+| Learned sleep timeout | per placement, about the 90th percentile of past session lengths from the habit log; replaces the fixed 10 min | `sticky_main.cpp` `loop()`, from `habit.cpp` |
+| Smart full refreshes | the ghosting clean-up waits for a moment the model predicts nobody is looking (NONE class likely) | `refresh_manager.cpp` asks `habit.cpp` |
+| Room-climate alerts | running average and change rate of SHT40 readings: humidity ≥ 70 % for 2 h → "open a window"; temperature down 4 °C in 20 min → "window open?" | new `src/core/climate.cpp`, notice through `System::showNotice()` |
+| Battery forecast | daily drain from /battery.csv, regressed on Wi-Fi minutes and refreshes → "empty on Thursday at today's pace"; flags firmware that drains faster | new `src/core/battery_model.cpp`, shown in Weather Indoor or the settings page |
+| Prefetch | when Weather or Calendar is predicted, sync 5 min before instead of waiting for the 30-min cycle | `net.cpp` sync schedule, from `habit.cpp` |
+
 **Steps**
 
 - [ ] 7.1 IMU driver and placement detection; log placement and raw snap spikes for two weeks.
-- [ ] 7.2 Wi-Fi fingerprints and place clusters; check they separate the rooms the Sticky is used in.
-- [ ] 7.3 Habit log and model, collecting only; nothing changes for the user. Replay the log in tests.
-- [ ] 7.4 Suggestions: button 2 focuses the predicted app; accept/reject updates the trust scores.
-- [ ] 7.5 Automatic launch for approved rules, with undo, cooldowns and quiet hours.
+- [ ] 7.2 Flip and tap gestures; wake on pick-up once GPIO7 is confirmed on the schematic.
+- [ ] 7.3 Room-climate alerts from the SHT40.
+- [ ] 7.4 Battery forecast from /battery.csv.
+- [ ] 7.5 Wi-Fi fingerprints and place clusters; check they separate the rooms the Sticky is used in.
+- [ ] 7.6 Habit log and model, collecting only; nothing changes for the user. Replay the log in tests.
+- [ ] 7.7 Learned sleep timeout per placement, from the logged session lengths.
+- [ ] 7.8 Suggestions: button 2 focuses the predicted app; accept/reject updates the trust scores.
+- [ ] 7.9 Prefetch and smart full refreshes from the predictions.
+- [ ] 7.10 Automatic launch for approved rules, with undo, cooldowns and quiet hours.
 
 Done when: the habit engine adds no wake-ups or refreshes of its own (checked in /battery.csv), the
-predicted app is right more often than "most recent app" on a month of real logs, and approved
-rules are undone less than 1 time in 10.
+predicted app is right more often than "most recent app" on a month of real logs, approved rules
+are undone less than 1 time in 10, and gestures, alerts and the forecast work for a week without a
+false alarm a day.
 
 ### Later
 Landscape layouts, runtime apps, OTA updates.
