@@ -445,6 +445,12 @@ void loop() {
         if (ch == 'd') dumpScreen();
         if (ch == 'c') deepClean();
         if (ch == 's') net::printSettings(gLog);
+        if (ch == 'k') {  // keep-awake test: faster fast refreshes, broke the dock once (10 Dec)
+            Panel_EPaper& p = static_cast<Panel_EPaper&>(gDisplay.panel());
+            p.relaxKeepAwake = !p.relaxKeepAwake;
+            if (!p.relaxKeepAwake) p.relaxSleep();
+            gLog.printf("[relaxos] keep display controller awake: %s\n", p.relaxKeepAwake ? "ON" : "off");
+        }
     }
     bool buttonHeld = gButtonDown[0] || gButtonDown[1] || gButtonDown[2];
     int sleepMin = net::settings().sleepMinutes;
