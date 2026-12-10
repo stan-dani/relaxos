@@ -8,7 +8,7 @@
 //   tap:X,Y           tap the screen
 //   swipe:X1,Y1,X2,Y2 drag from one point to another
 //   b1 | b2 | b3      click a button (1, 2, 3 from the top of the right edge)
-//   long-b1 | long-b2 | long-b3     hold a button for 800 ms
+//   long-b1 | long-b2 | long-b3     hold a button for 800 ms (button 2: 1600 ms, sleep)
 //   full              force a full redraw and refresh
 //   wait:MS           let time pass (the core is ticked every 50 ms)
 //   shot:FILE.pgm     save the framebuffer
@@ -64,7 +64,7 @@ for (const step of steps) {
     x.relax_touch(3, x2, y2, ms + 200);
   }
   else if (cmd in BUTTON) press(cmd, 100);
-  else if (cmd.startsWith('long-')) press(cmd.slice(5), 800);
+  else if (cmd.startsWith('long-')) press(cmd.slice(5), cmd === 'long-b2' ? 1600 : 800);
   else if (cmd === 'full') x.relax_force_full();
   else if (cmd === 'wait') { for (let t = 0; t < +arg; t += 50) { ms += 50; x.relax_tick(ms); } }
   else if (cmd === 'shot') {

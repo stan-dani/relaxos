@@ -234,10 +234,11 @@ void System::render() {
         canvas_.fillRect(Rect(28, 700, kScreenW - 56, 2), kInk);
         canvas_.text(F20_4, 28, 740, "Tap to use RelaxOS without Wi-Fi.", kInk);
     }
-    StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
+    if (sleepBanner_) StatusPill::drawAsleep(canvas_, pill.x, pill.y, sleepBanner_);
+    else StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
     if (dockOpen_ && !notice_ && voice_ == Voice::Idle) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
-    if (sleepBanner_ || infoBanner_) {
-        const char* line = sleepBanner_ ? sleepBanner_ : infoBanner_;
+    if (infoBanner_ && !sleepBanner_) {
+        const char* line = infoBanner_;
         Rect b = sleepBannerRect();
         canvas_.fillRect(b, kInk);
         int w = Canvas::measure(F20_4, line);
@@ -314,7 +315,8 @@ void System::setSleepBanner(const char* text, bool timeLive) {
     if (sleepTimeLive_ != timeLive) invalidatePill("pill while asleep");
     sleepTimeLive_ = timeLive;
     sleepBanner_ = text;
-    refresh_.invalidate(sleepBannerRect(), text ? "asleep" : "awake");
+    Rect p = StatusPill::bounds(kScreenW);
+    refresh_.invalidate(Rect(p.x - 4, p.y - 4, p.w + 8, p.h + 8), text ? "asleep" : "awake");
 }
 
 }  // namespace relax

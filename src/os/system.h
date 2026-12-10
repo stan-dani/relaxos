@@ -64,9 +64,9 @@ public:
     Snapshot snapshot() const;
     void restore(const Snapshot& s);
     // A bar at the bottom over everything ("Asleep since 10:32 · press a button"); null removes it.
-    // timeLive: the screen keeps being updated while asleep (the Clock), so the pill keeps its time;
-    // otherwise the pill shows the battery instead of a time that would stop.
-    void setSleepBanner(const char* text, bool timeLive = false);
+    // Asleep: the pill turns black with a moon and `since` ("20:36", when it fell asleep); nullptr
+    // when awake. timeLive: the screen keeps being updated while asleep (the Clock).
+    void setSleepBanner(const char* since, bool timeLive = false);
     const char* sleepBanner() const { return sleepBanner_; }
     // A line in the same place while awake ("Web pages: http://..."), nullptr to remove it.
     void setInfoBanner(const char* text);

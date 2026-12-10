@@ -13,6 +13,9 @@ struct StatusPill {
     static Rect bounds(int screenW) { return Rect(screenW - kRight - kW, kTop, kW, kH); }
     // `online` false crosses out the Wi-Fi fan.
     static void draw(Canvas& c, int x, int y, const char* text, float battery /* 0..1 */, bool online = true);
+    // Asleep: a black pill with a white moon and the time it fell asleep ("20:36"), in a white ring
+    // so it reads over dark pictures too. Wi-Fi, battery and the time are not live then.
+    static void drawAsleep(Canvas& c, int x, int y, const char* since);
 };
 
 }  // namespace relax

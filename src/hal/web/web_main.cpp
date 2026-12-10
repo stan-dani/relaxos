@@ -76,6 +76,10 @@ void stampStats() {
 
 using namespace relax;
 
+// Hold button 2 to "sleep": the simulator shows the sleeping pill until the next input.
+char gAsleepSince[8];
+void wakeIfAsleep() { if (gSystem.sleepBanner()) gSystem.setSleepBanner(nullptr); }
+
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
 EXPORT(relax_init) void relax_init() {
@@ -106,6 +110,7 @@ EXPORT(relax_force_full) void relax_force_full() { gSystem.forceFull("forced fro
 
 // kind: 1 down, 2 move, 3 up. ms: the page's monotonic clock.
 EXPORT(relax_touch) void relax_touch(int kind, int x, int y, uint32_t ms) {
+    if (kind == 1 && gSystem.sleepBanner()) { wakeIfAsleep(); return; }
     if (kind == 1) gSystem.touchDown(x, y, ms);
     else if (kind == 2) gSystem.touchMove(x, y, ms);
     else gSystem.touchUp(x, y, ms);
@@ -113,10 +118,19 @@ EXPORT(relax_touch) void relax_touch(int kind, int x, int y, uint32_t ms) {
 // button: 0, 1, 2 = buttons 1, 2, 3 (top to bottom on the right edge).
 EXPORT(relax_button) void relax_button(int button, int down, uint32_t ms) {
     if (button < 0 || button > 2) return;
+    if (down && gSystem.sleepBanner()) { wakeIfAsleep(); return; }
     if (down) gSystem.buttonDown((Button)button, ms);
     else gSystem.buttonUp((Button)button, ms);
 }
-EXPORT(relax_tick) void relax_tick(uint32_t ms) { gSystem.tick(ms); }
+EXPORT(relax_tick) void relax_tick(uint32_t ms) {
+    gSystem.tick(ms);
+    if (gSystem.takeSleepRequest()) {
+        Time t = gSystem.time();
+        gAsleepSince[0] = (char)('0' + t.hour / 10); gAsleepSince[1] = (char)('0' + t.hour % 10); gAsleepSince[2] = ':';
+        gAsleepSince[3] = (char)('0' + t.minute / 10); gAsleepSince[4] = (char)('0' + t.minute % 10); gAsleepSince[5] = 0;
+        gSystem.setSleepBanner(gAsleepSince);
+    }
+}
 
 // Draws and commits; returns the number of refresh events now waiting in the queue.
 EXPORT(relax_step) int relax_step() {

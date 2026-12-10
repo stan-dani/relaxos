@@ -4,6 +4,19 @@
 
 namespace relax {
 
+void StatusPill::drawAsleep(Canvas& c, int x, int y, const char* since) {
+    float rx = x + 1.75f, ry = y + 1.75f, rw = 108.5f, rh = 30.5f, rr = 15.25f;
+    c.fillRoundRect(rx - 3, ry - 3, rw + 6, rh + 6, rr + 3, kPaper);  // white ring
+    c.fillRoundRect(rx, ry, rw, rh, rr, kInk);
+    // Moon: a white disc with a black disc over its upper right.
+    float mx = rx + 22, my = ry + rh / 2, mr = 9;
+    c.disc(mx, my, mr, kPaper);
+    c.disc(mx + 5, my - 4, 7.5f, kInk);
+    int w = Canvas::measure(F17_6, since);
+    int tx = (int)(rx + 38 + (rw - 38 - 12 - w) / 2);
+    c.text(F17_6, tx, (int)(ry + rh / 2 + 6), since, kPaper);
+}
+
 void StatusPill::draw(Canvas& c, int x, int y, const char* text, float battery, bool online) {
     // Geometry from the design: rect at 1.75 inset, 108.5 x 30.5, radius 15.25.
     float rx = x + 1.75f, ry = y + 1.75f, rw = 108.5f, rh = 30.5f, rr = 15.25f;

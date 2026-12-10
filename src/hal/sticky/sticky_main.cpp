@@ -368,10 +368,8 @@ void deepSleep() {
     // never (they do not change). Without an internet time the clock would drift: no timer then.
     int wake = net::localTime(t) ? gSystem.wakeIn() : -1;
     bool timeLive = wake >= 0 && wake <= 61;
-    if (!gSystem.sleepBanner()) {  // (a timer wake already shows it)
-        if (timeLive) snprintf(gBanner, sizeof gBanner, "Sleeping · press a button");
-        else snprintf(gBanner, sizeof gBanner, "Asleep since %02d:%02d · press a button", t.hour, t.minute);
-    }
+    if (!gSystem.sleepBanner())  // (a timer wake already shows it) the pill: asleep since
+        snprintf(gBanner, sizeof gBanner, "%02d:%02d", t.hour, t.minute);
     gSystem.setOnline(false);  // Wi-Fi goes off below: the pill should not show it as on
     gSystem.setSleepBanner(gBanner, timeLive);
     uint32_t drawStart = millis();
