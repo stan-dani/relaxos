@@ -49,7 +49,7 @@ unsigned long gPanelMs = 0;  // time in flush() (copy + panel refresh), to tell 
 // Copies the framebuffer region into Seeed_GFX2's buffer and refreshes the panel.
 bool gErased = false;
 uint8_t* gFramebuffer = nullptr;  // the next flush's region was already refreshed to white
-void eraseRegion(const Rect& r);
+void eraseRegion(const Rect& r, int passes);
 
 class StickyDisplay : public DisplayDriver {
 public:
@@ -58,7 +58,7 @@ public:
     void flush(const uint8_t* fb, const Rect& r, RefreshMode mode, const char* reason) override {
         // A new minute: a fast refresh alone leaves the old digit faintly visible (it takes two
         // more to fade, 10 Dec). Refresh the region to white first, then draw the new time.
-        if (mode == RefreshMode::Partial && strncmp(reason, "minute tick", 11) == 0 && !gErased) eraseRegion(r);
+        if (mode == RefreshMode::Partial && strncmp(reason, "minute tick", 11) == 0 && !gErased) eraseRegion(r, 2);
         gErased = false;
         unsigned long c0 = millis();
         // One address window for the whole region, then the pixels row by row: much faster than
@@ -81,11 +81,15 @@ public:
 
 StickyDisplay gDriver;
 
-void eraseRegion(const Rect& r) {
+// One fast refresh only partly whitens old black pixels (10 Dec: old digits stayed grey), so the
+// region is driven white `passes` times before the new content is drawn.
+void eraseRegion(const Rect& r, int passes) {
     IPanel& panel = gDisplay.panel();
-    panel.setAddrWindow(r.x, r.y, r.right() - 1, r.bottom() - 1);
-    for (int i = 0; i < r.w * r.h; i++) panel.writePixel(0xFFFF);
-    gDisplay.refreshPartial(r.x, r.y, r.w, r.h);
+    for (int p = 0; p < passes; p++) {
+        panel.setAddrWindow(r.x, r.y, r.right() - 1, r.bottom() - 1);
+        for (int i = 0; i < r.w * r.h; i++) panel.writePixel(0xFFFF);
+        gDisplay.refreshPartial(r.x, r.y, r.w, r.h);
+    }
 }
 
 // After deep sleep: put the framebuffer into the display library as what the panel already shows.
@@ -546,6 +550,7 @@ void timerWake() {
         panel.setAddrWindow(0, 0, kScreenW - 1, kScreenH - 1);
         for (int i = 0; i < kScreenW * kScreenH; i++) panel.writePixel(px[i] < 128 ? 0x0000 : 0xFFFF);
         GfxResult er = gDisplay.refreshPartial(0, 0, kScreenW, kScreenH);
+        eraseRegion(d, 1);  // a second white pass: one leaves the old digits grey
         gErased = true;
         Panel_EPaper& ep = static_cast<Panel_EPaper&>(gDisplay.panel());
         size_t n = strlen(gDiag);
