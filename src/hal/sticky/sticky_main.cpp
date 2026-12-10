@@ -354,6 +354,9 @@ void deepSleep() {
     SD.end();
     digitalWrite(PIN_SD_POWER, LOW);     // memory card off
     gSleepStage = 6;
+    // Light sleep left a timer (the next minute) and GPIO wake-ups armed; they would wake deep sleep
+    // within a minute (the "it woke by itself" of 10 Dec). Only the buttons may wake it.
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     uint64_t mask = 0;
     for (int pin : kButtonPins) {
         mask |= 1ULL << pin;
