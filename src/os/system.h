@@ -58,6 +58,13 @@ public:
     const RefreshManager& refresh() const { return refresh_; }
     const char* lastAction() const { return lastAction_; }
     int currentApp() const { return current_; }
+    // Deep sleep (phase 5): what is on screen, to come back to after waking.
+    struct Snapshot { int app; int appState; };
+    Snapshot snapshot() const;
+    void restore(const Snapshot& s);
+    // A bar at the bottom over everything ("Asleep since 10:32 · press a button"); null removes it.
+    void setSleepBanner(const char* text);
+    static Rect sleepBannerRect() { return Rect(0, kScreenH - 64, kScreenW, 64); }
     bool dockOpen() const { return dockOpen_; }
 
     // Context
@@ -98,6 +105,7 @@ private:
     void voiceEnd();
     void drawVoice(Canvas& c);
     const char* notice_ = nullptr;
+    const char* sleepBanner_ = nullptr;
     const char* noticeBody_ = nullptr;
     const char* lastAction_ = "none";
 };

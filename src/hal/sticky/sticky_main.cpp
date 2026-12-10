@@ -15,6 +15,8 @@
 #include <bb_captouch.h>
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include <driver/rtc_io.h>
+#include <WiFi.h>
 #include <string.h>
 #include "../../os/system.h"
 #include "../../apps/apps.h"
@@ -175,7 +177,10 @@ void updateClimate() {
 
 constexpr uint32_t kDebounceMs = 30;
 
+uint32_t gLastUse = 0;  // millis() of the last touch or button: the deep-sleep timer
+
 void applyButton(int i, bool down, uint32_t ms) {
+    gLastUse = ms;
     if (down) net::poke();  // in use: Wi-Fi on for a few minutes (settings page reachable)
     gButtonDown[i] = down;
     gButtonChangedAt[i] = ms;
@@ -221,6 +226,7 @@ void pollTouch(uint32_t ms) {
         if (x >= kScreenW) x = kScreenW - 1;
         if (y < 0) y = 0;
         if (y >= kScreenH) y = kScreenH - 1;
+        gLastUse = ms;
         if (!gTouching) {
             net::poke();
             gSystem.touchDown(x, y, ms);
@@ -265,6 +271,42 @@ void lightSleep() {
     if (gTouchOk) gpio_wakeup_disable((gpio_num_t)PIN_TOUCH_INT);
     attachButtonInterrupts();
     // A button that woke us is still down: the next pollButtons() sees it held.
+}
+
+// ---- Deep sleep (phase 5) ----
+// After the set time without use: the screen keeps its picture with an "Asleep" bar, everything
+// else switches off, and any button wakes the chip (it restarts, then comes back to the same screen).
+RTC_DATA_ATTR int gSavedMagic = 0, gSavedApp = 0, gSavedAppState = 0;
+constexpr int kSavedMagic = 0x52454C58;  // "RELX"
+char gBanner[64];
+
+void deepSleep() {
+    Time t = now();
+    snprintf(gBanner, sizeof gBanner, "Asleep since %02d:%02d · press a button", t.hour, t.minute);
+    gSystem.setSleepBanner(gBanner);
+    gSystem.step();
+    System::Snapshot snap = gSystem.snapshot();
+    gSavedMagic = kSavedMagic;
+    gSavedApp = snap.app;
+    gSavedAppState = snap.appState;
+    gLog.println("[relaxos] deep sleep: press a button to wake");
+    gLog.flush();
+    static_cast<Panel_EPaper&>(gDisplay.panel()).relaxSleep();
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    digitalWrite(PIN_TOUCH_POWER, LOW);  // touch off
+    uint64_t mask = 0;
+    for (int pin : kButtonPins) {
+        mask |= 1ULL << pin;
+        rtc_gpio_pullup_en((gpio_num_t)pin);
+        rtc_gpio_pulldown_dis((gpio_num_t)pin);
+    }
+    esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
+    // Keep the power-hold lines high through deep sleep, or the Sticky switches itself off.
+    gpio_hold_en((gpio_num_t)PIN_POWER_HOLD);
+    gpio_hold_en((gpio_num_t)PIN_POWER_LOCK);
+    gpio_deep_sleep_hold_en();
+    esp_deep_sleep_start();
 }
 
 // Diagnostic (type d + Enter in the serial monitor): compares the RelaxOS framebuffer with what
@@ -318,8 +360,12 @@ using namespace relax;
 
 void setup() {
     gLog.begin(115200, SERIAL_8N1, SERIAL_RX, SERIAL_TX);
+    gpio_hold_dis((gpio_num_t)PIN_POWER_HOLD);  // held through deep sleep (see deepSleep)
+    gpio_hold_dis((gpio_num_t)PIN_POWER_LOCK);
     pinMode(PIN_POWER_HOLD, OUTPUT); digitalWrite(PIN_POWER_HOLD, HIGH);
     pinMode(PIN_POWER_LOCK, OUTPUT); digitalWrite(PIN_POWER_LOCK, HIGH);
+    bool wokeFromSleep = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
+    for (int pin : kButtonPins) rtc_gpio_deinit((gpio_num_t)pin);  // back to normal GPIOs
     for (int pin : kButtonPins) pinMode(pin, INPUT_PULLUP);
     attachButtonInterrupts();
     gLog.println("\n[relaxos] starting");
@@ -355,6 +401,15 @@ void setup() {
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
     net::begin(gSystem, gLog);
     gSystem.setTime(now());
+    if (wokeFromSleep && gSavedMagic == kSavedMagic) {
+        System::Snapshot snap;
+        snap.app = gSavedApp;
+        snap.appState = gSavedAppState;
+        gSystem.restore(snap);
+        gLog.println("[relaxos] woke from deep sleep");
+    }
+    gSavedMagic = 0;
+    gLastUse = millis();
     gSystem.step();  // first screen: full refresh
     gLog.println("[relaxos] ready");
 }
@@ -391,6 +446,10 @@ void loop() {
         if (ch == 's') net::printSettings(gLog);
     }
     bool buttonHeld = gButtonDown[0] || gButtonDown[1] || gButtonDown[2];
+    int sleepMin = net::settings().sleepMinutes;
+    if (sleepMin > 0 && gSystem.idle() && !gTouching && !buttonHeld && !net::radioActive() &&
+        millis() - gLastUse > (uint32_t)sleepMin * 60000UL)
+        deepSleep();
     if (gSystem.idle() && !net::radioActive() && !gTouching && !buttonHeld && !gLog.available()) lightSleep();
     else delay(10);
 }

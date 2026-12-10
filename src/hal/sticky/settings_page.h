@@ -51,9 +51,18 @@ button{width:100%;font:inherit;font-weight:700;padding:14px;border:0;border-radi
 <input id="ics" name="ics" value="%ICS%" placeholder="https://… .ics">
 <p class="hint">Google Calendar: Settings → your calendar → “Secret address in iCal format”.</p>
 </fieldset>
+<fieldset><legend>Battery</legend>
+<label for="sleep">Deep sleep when not used for</label>
+<select id="sleep" name="sleep">
+<option value="5">5 minutes</option><option value="10">10 minutes</option>
+<option value="30">30 minutes</option><option value="60">1 hour</option><option value="0">Never</option>
+</select>
+<p class="hint">Asleep, the screen keeps its picture and the battery lasts months. Press any button to wake it (it takes a few seconds).</p>
+</fieldset>
 <button type="submit">Save</button>
 </form>
 <script>
+var sl="%SLEEP%";for(var o of document.getElementById('sleep').options){if(o.value==sl)o.selected=true}
 var tz="%TZNAME%";for(var o of document.getElementById('tz').options){if(o.value.split('|')[0]==tz)o.selected=true}
 </script>
 </main></body></html>)HTML";

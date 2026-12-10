@@ -13,6 +13,8 @@ public:
     bool onEvent(Context& ctx, const InputEvent& e) override;
     void draw(Canvas& c, Context& ctx) override;
     void onMinute(Context& ctx) override;
+    int saveState() const override { return (full_ ? 1 << 16 : 0) | (index_ & 0xFF) << 8 | (focus_ & 0xFF); }
+    void restoreState(int s) override { full_ = (s >> 16) & 1; index_ = (s >> 8) & 0xFF; focus_ = s & 0xFF; }
 
     bool isFull() const { return full_; }
     int current() const { return index_; }

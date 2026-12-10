@@ -179,7 +179,9 @@ Done when: the Sticky runs a day on real data without a cable.
 - [ ] Measure: battery % over a night and a day of normal use (target: weeks, not a night).
 - [x] Faster: draw only the changed region; one panel window for the copy; switching apps with a
       fast refresh; Seeed_GFX2 patch 2 keeps the controller awake between fast refreshes while in use.
-- [ ] If needed: deep sleep at night (screen keeps the clock; wake on button 1 only).
+- [x] Deep sleep after 10 min without use (5/10/30/60/never on the settings page): screen keeps its
+      picture with an "Asleep since … · press a button" bar; Wi-Fi, touch and chip off; any button
+      wakes (ext1 on GPIO 4/5/6), the app and screen are restored from RTC memory.
 - [ ] First-launch gesture hints; settings screen on the device.
 
 Done when: battery life is measured, sleep current and wakeups per hour are as low as the hardware

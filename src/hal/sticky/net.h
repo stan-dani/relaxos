@@ -20,6 +20,7 @@ struct Settings {
     String city = "Prague";
     float latitude = 50.08f, longitude = 14.42f;
     String calendarUrl;                         // ICS link (step 4)
+    int sleepMinutes = 10;                      // deep sleep after this long without use; 0 = never
 };
 
 Settings& settings();

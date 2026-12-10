@@ -224,6 +224,12 @@ void System::render() {
     }
     StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
     if (dockOpen_ && !notice_ && voice_ == Voice::Idle) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
+    if (sleepBanner_) {
+        Rect b = sleepBannerRect();
+        canvas_.fillRect(b, kInk);
+        int w = Canvas::measure(F20_4, sleepBanner_);
+        canvas_.text(F20_4, (kScreenW - w) / 2, b.y + 40, sleepBanner_, kPaper);
+    }
     canvas_.resetClip();
 }
 
@@ -262,6 +268,25 @@ void System::clearNotice() {
     notice_ = nullptr;
     noticeBody_ = nullptr;
     refresh_.requestFull("notice closed");
+}
+
+System::Snapshot System::snapshot() const {
+    Snapshot s;
+    s.app = current_;
+    s.appState = appCount_ ? apps_[current_]->saveState() : 0;
+    return s;
+}
+
+void System::restore(const Snapshot& s) {
+    if (s.app < 0 || s.app >= appCount_) return;
+    current_ = s.app;
+    apps_[current_]->restoreState(s.appState);
+    refresh_.requestFull("restored after sleep");
+}
+
+void System::setSleepBanner(const char* text) {
+    sleepBanner_ = text;
+    refresh_.invalidate(sleepBannerRect(), text ? "asleep" : "awake");
 }
 
 }  // namespace relax

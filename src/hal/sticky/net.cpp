@@ -181,6 +181,7 @@ void loadSettings() {
     gSettings.latitude = doc["lat"] | gSettings.latitude;
     gSettings.longitude = doc["lon"] | gSettings.longitude;
     gSettings.calendarUrl = doc["ics"] | "";
+    gSettings.sleepMinutes = doc["sleep"] | gSettings.sleepMinutes;
 }
 
 bool saveSettings() {
@@ -194,6 +195,7 @@ bool saveSettings() {
     doc["lat"] = gSettings.latitude;
     doc["lon"] = gSettings.longitude;
     doc["ics"] = gSettings.calendarUrl;
+    doc["sleep"] = gSettings.sleepMinutes;
     File f = LittleFS.open(kSettingsFile, "w");
     if (!f) return false;
     serializeJson(doc, f);
@@ -247,6 +249,7 @@ void handleRoot() {
     page.replace("%LON%", String(gSettings.longitude, 4));
     page.replace("%TZNAME%", htmlEscape(gSettings.tzName));
     page.replace("%ICS%", htmlEscape(gSettings.calendarUrl));
+    page.replace("%SLEEP%", String(gSettings.sleepMinutes));
     page.replace("%STATUS%", gConnected ? "Connected to " + htmlEscape(WiFi.SSID()) + " · " + WiFi.localIP().toString()
                                         : String("Not connected to Wi-Fi"));
     gServer.send(200, "text/html; charset=utf-8", page);
@@ -268,6 +271,7 @@ void handleSave() {
         if (bar > 0) { gSettings.tzName = v.substring(0, bar); gSettings.tz = v.substring(bar + 1); }
     }
     gSettings.calendarUrl = gServer.arg("ics");
+    if (gServer.hasArg("sleep")) gSettings.sleepMinutes = gServer.arg("sleep").toInt();
     bool ok = saveSettings();
     gNextWeather = millis() + 1000;  // the city may have changed
     gNextCalendar = millis() + 3000;  // and the calendar link

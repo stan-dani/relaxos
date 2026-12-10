@@ -33,6 +33,9 @@ public:
     // The voice assistant heard `text` while this app was open. Return true if the app used it
     // (and say where in `where`, "Groceries"); otherwise the system makes it a note.
     virtual bool onVoice(Context& ctx, const char* text, const char*& where) { (void)ctx; (void)text; (void)where; return false; }
+    // What is on screen, as a small number, kept through deep sleep (the chip restarts on waking).
+    virtual int saveState() const { return 0; }
+    virtual void restoreState(int state) { (void)state; }
 };
 
 }  // namespace relax
