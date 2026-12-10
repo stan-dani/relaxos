@@ -10,9 +10,14 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT_DIR = os.path.join(ROOT, 'assets', 'fonts')
-WEIGHTS = {4: 'Inter-Regular.otf', 5: 'Inter-Medium.otf', 6: 'Inter-SemiBold.otf', 7: 'Inter-Bold.otf'}
+WEIGHTS = {4: 'Inter-Regular.otf', 5: 'Inter-Medium.otf', 6: 'Inter-SemiBold.otf', 7: 'Inter-Bold.otf',
+           # Reader: Literata (SIL OFL 1.1, LICENSE-Literata.txt), the 7 pt optical size, sturdy on e-paper
+           'LR': 'Literata7pt-Medium.ttf', 'LI': 'Literata7pt-MediumItalic.ttf',
+           'LB': 'Literata7pt-Bold.ttf', 'LBI': 'Literata7pt-BoldItalic.ttf'}
 TEXT = ''.join(chr(c) for c in range(32, 127)) + '°·×–’…' + 'áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ'
 
+# Books: Latin-1 and Latin Extended-A (most European languages) and typographic punctuation.
+BOOK = ''.join(chr(c) for c in list(range(32, 127)) + list(range(0xA0, 0x180)) if chr(c) != '\xad') + '‘’‚“”„–—…•′″‹›€'
 # (C++ name, pixel size, weight, characters)
 FONTS = [
     ('F13_4', 13, 4, TEXT),               # card meta
@@ -34,6 +39,10 @@ FONTS = [
     ('F78_7', 78, 7, 'abcdefghijklmnopqrstuvwxyz ’-'),  # Words face
     ('F110_7', 110, 7, '0123456789°-.'),  # Weather: big temperature
     ('F148_7', 148, 7, '0123456789:'),    # Classic face: time
+    ('B22_R', 22, 'LR', BOOK),            # Reader: body text
+    ('B22_I', 22, 'LI', BOOK),            #   italic
+    ('B22_B', 22, 'LB', BOOK),            #   bold
+    ('B22_BI', 22, 'LBI', BOOK),          #   bold italic
 ]
 
 

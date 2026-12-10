@@ -4,7 +4,7 @@
 
 namespace relax {
 
-enum class Icon : uint8_t { Bell, Wifi, Clock, Photos, Notes, Todo, Calendar, Weather };
+enum class Icon : uint8_t { Bell, Wifi, Clock, Photos, Notes, Todo, Calendar, Weather, Book, Games };
 
 // Draws `icon` with its 24-unit box placed at (x, y) and `size` pixels wide.
 // `stroke` is in grid units (the designs use 2).

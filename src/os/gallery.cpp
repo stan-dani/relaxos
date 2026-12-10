@@ -112,9 +112,29 @@ void GalleryApp::drawList(Canvas& c, Context& ctx) {
         c.strokeRoundRect(r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f, 17, focus ? 4.0f : 2.0f, kInk);
         drawThumbnail(c, ctx, i, Rect(r.x + (r.w - kThumbW) / 2, r.y + 14, kThumbW, kThumbH));
         int base = r.y + 14 + kThumbH + 10 + F17_6.ascent;
-        c.text(F17_6, r.x + 14, base, itemName(i), kInk);
         const char* meta = itemMeta(i);
         int mw = Canvas::measure(F13_4, meta);
+        // A long name (a book title) is cut with "…" so it never runs into the meta text.
+        int room = r.w - 28 - (mw ? mw + 10 : 0);
+        const char* name = itemName(i);
+        char cut[64];
+        if (Canvas::measure(F17_6, name) > room) {
+            int n = 0;
+            while (name[n] && n < 56) { cut[n] = name[n]; n++; }
+            cut[n] = 0;
+            while (n > 0) {
+                do { n--; } while (n > 0 && ((unsigned char)cut[n] & 0xC0) == 0x80);  // whole characters
+                while (n > 0 && cut[n - 1] == ' ') n--;
+                cut[n] = 0;
+                char t[64];
+                int k = 0;
+                for (; k < n; k++) t[k] = cut[k];
+                t[k++] = '\xE2'; t[k++] = '\x80'; t[k++] = '\xA6'; t[k] = 0;  // …
+                if (Canvas::measure(F17_6, t) <= room) { for (int j = 0; j <= k; j++) cut[j] = t[j]; break; }
+            }
+            name = cut;
+        }
+        c.text(F17_6, r.x + 14, base, name, kInk);
         c.text(F13_4, r.right() - 14 - mw, base, meta, kDim);
     }
     int pages = (itemCount() + 3) / 4;

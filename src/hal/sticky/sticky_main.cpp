@@ -23,6 +23,7 @@
 #include "../../core/env.h"
 #include "net.h"
 #include "battery_log.h"
+#include "reader/epub_library.h"
 
 namespace relax {
 namespace {
@@ -427,6 +428,7 @@ void setup() {
     registerApps(gSystem);
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
     net::begin(gSystem, gLog);
+    reader::begin();  // the Reader's books (after LittleFS is mounted by net::begin)
     gSystem.setTime(now());
     if (wokeFromSleep && gSavedMagic == kSavedMagic) {
         System::Snapshot snap;

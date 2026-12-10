@@ -13,6 +13,7 @@
 #include "content_page.h"
 #include "storage.h"
 #include "battery_log.h"
+#include "reader/epub_library.h"
 #include "../../core/env.h"
 #include "../../core/date.h"
 #include "../../core/store.h"
@@ -294,6 +295,8 @@ void handleSave() {
 File gUpload;
 int gUploadId = -1;
 size_t gUploadBytes = 0;
+String gBookPath;  // the book being uploaded
+bool gBookOk = false;
 
 bool readBodyArray(JsonDocument& doc) {
     if (deserializeJson(doc, gServer.arg("plain")) || !doc.is<JsonArray>()) {
@@ -377,6 +380,49 @@ void startServer() {
                 gUploadBytes += gUpload.write(up.buf, up.currentSize);
             } else if (up.status == UPLOAD_FILE_END && gUpload) {
                 gUpload.close();
+            }
+        });
+    // Books for the Reader (reader/epub_library.h): list, upload, delete.
+    gServer.on("/api/books", HTTP_GET, []() {
+        keepAwake();
+        String out;
+        reader::listJson(out);
+        gServer.send(200, "application/json", out);
+    });
+    gServer.on("/api/book/delete", HTTP_POST, []() {
+        logRequest();
+        bool ok = reader::remove(gServer.arg("name"));
+        if (gSystem) gSystem->appDataChanged("Reader");
+        gServer.send(ok ? 200 : 404, "text/plain", ok ? "ok" : "No such book.");
+    });
+    gServer.on(
+        "/api/book", HTTP_POST,
+        []() {  // after the upload
+            logRequest();
+            if (!gBookPath.length()) {
+                gServer.send(400, "text/plain", "Only .epub files can be added.");
+            } else if (!gBookOk) {
+                LittleFS.remove(gBookPath);
+                gServer.send(400, "text/plain", "Not enough space on the Sticky: delete a book or a photo first.");
+            } else {
+                reader::refresh();
+                if (gSystem) gSystem->appDataChanged("Reader");
+                gServer.send(200, "text/plain", "ok");
+            }
+            gBookPath = "";
+        },
+        []() {  // the file, in pieces
+            HTTPUpload& up = gServer.upload();
+            if (up.status == UPLOAD_FILE_START) {
+                gBookPath = reader::bookPath(up.filename);
+                gBookOk = gBookPath.length() > 0;
+                if (gBookOk) gUpload = LittleFS.open(gBookPath, "w");
+                gBookOk = gBookOk && gUpload;
+            } else if (up.status == UPLOAD_FILE_WRITE && gUpload) {
+                if (gUpload.write(up.buf, up.currentSize) != up.currentSize) gBookOk = false;
+            } else if ((up.status == UPLOAD_FILE_END || up.status == UPLOAD_FILE_ABORTED) && gUpload) {
+                gUpload.close();
+                if (up.status == UPLOAD_FILE_ABORTED) gBookOk = false;
             }
         });
     // Captive portal: phones probe a few URLs; send everything to the settings page.

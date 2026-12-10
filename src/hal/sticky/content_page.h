@@ -1,4 +1,4 @@
-// The Sticky's content page: notes, to-do lists and photos. Talks to /api/* in net.cpp.
+// The Sticky's content page: notes, to-do lists, photos and books. Talks to /api/* in net.cpp.
 // Photos are converted in the browser to 480 x 800 black and white with an e-ink-safe halftone:
 // 4 x 4 cells holding a corner 2 x 2 dot or a full cell: never single pixels or 1 px gaps.
 #pragma once
@@ -7,7 +7,7 @@
 
 static const char kContentPage[] PROGMEM = R"HTML(<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RelaxOS · notes, lists, photos</title>
+<title>RelaxOS · notes, lists, photos, books</title>
 <style>
 body{font:17px/1.4 system-ui,-apple-system,sans-serif;margin:0;background:#fff;color:#111}
 main{max-width:560px;margin:0 auto;padding:20px}
@@ -30,7 +30,7 @@ button.primary{background:#111;color:#fff}button.small{padding:4px 10px}
 #preview{width:240px;height:400px;border:2px solid #111;border-radius:8px;image-rendering:pixelated}
 </style></head><body><main>
 <h1>RelaxOS</h1>
-<nav><a href="/">Settings</a><a href="#notes">Notes</a><a href="#lists">To-do</a><a href="#photos">Photos</a></nav>
+<nav><a href="/">Settings</a><a href="#notes">Notes</a><a href="#lists">To-do</a><a href="#photos">Photos</a><a href="#books">Books</a></nav>
 <p class="msg" id="msg"></p>
 
 <section id="notes"><h2>Notes</h2><div id="noteList"></div>
@@ -46,6 +46,13 @@ button.primary{background:#111;color:#fff}button.small{padding:4px 10px}
 <input type="text" id="photoName" placeholder="Name (optional)">
 <canvas id="preview" width="480" height="800" hidden></canvas>
 <div class="bar"><button class="primary" id="upload" onclick="upload()" disabled>Upload to the Sticky</button></div>
+</section>
+
+<section id="books"><h2>Books</h2><p id="bookFree"></p><div id="bookList"></div>
+<h2 style="margin-top:18px">Add a book</h2>
+<p>EPUB files without copy protection, for example from Project Gutenberg or Standard Ebooks.</p>
+<input type="file" id="bookFile" accept=".epub,application/epub+zip">
+<div class="bar"><button class="primary" onclick="addBook()">Upload to the Sticky</button></div>
 </section>
 </main>
 <script>
@@ -99,6 +106,24 @@ async function upload(){
  msg(r.ok?'Uploaded. It is in Photos on the Sticky.':'Upload failed ('+r.status+'): '+await r.text());
  if(r.ok){bits=null;$('upload').disabled=true;$('preview').hidden=true;$('file').value='';$('photoName').value='';load()}
 }
-load();
+async function loadBooks(){
+ const b=await (await fetch('/api/books')).json();
+ $('bookFree').textContent=Math.round(b.free/1024)+' KB free on the Sticky (shared with photos).';
+ $('bookList').innerHTML=b.books.map(k=>`<div class="card row"><span style="flex:1">${esc(k.name.replace(/\.epub$/,'').replace(/_/g,' '))} · ${Math.round(k.size/1024)} KB</span><button class="small" onclick="delBook('${encodeURIComponent(k.name)}')">Delete</button></div>`).join('')||'<p>No books yet.</p>';
+}
+async function addBook(){
+ const f=$('bookFile').files[0];if(!f)return msg('Pick an .epub file first.');
+ msg('Uploading '+f.name+'…');
+ const fd=new FormData();fd.append('file',f,f.name);
+ const r=await fetch('/api/book',{method:'POST',body:fd});
+ msg(r.ok?'Uploaded. It is in Reader on the Sticky.':'Upload failed ('+r.status+'): '+await r.text());
+ if(r.ok)$('bookFile').value='';loadBooks();
+}
+async function delBook(n){
+ if(!confirm('Delete '+decodeURIComponent(n)+' from the Sticky?'))return;
+ const r=await fetch('/api/book/delete?name='+n,{method:'POST'});
+ msg(r.ok?'Deleted.':'Delete failed ('+r.status+').');loadBooks();
+}
+load();loadBooks();
 </script></body></html>)HTML";
 #endif

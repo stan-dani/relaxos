@@ -14,10 +14,17 @@ struct Dock {
 
     // The strip a show/hide touches (panel + shadow), for a partial refresh.
     static Rect region() { return Rect(0, 0, kW + kShadow, kScreenH); }
+    // Up to 6 apps get the full cell; more share the height (8 apps: 87 px, still about 9 mm).
+    static int cellH(int count) {
+        if (count <= 6) return kCellH;
+        int h = (kScreenH - 48 - (count - 1) * kGap) / count;
+        return h < kCellH ? h : kCellH;
+    }
     static Rect cell(int i, int count) {
-        int total = count * kCellH + (count - 1) * kGap;
+        int h = cellH(count);
+        int total = count * h + (count - 1) * kGap;
         int y0 = (kScreenH - total) / 2;
-        return Rect((kW - 3 - kCellW) / 2, y0 + i * (kCellH + kGap), kCellW, kCellH);
+        return Rect((kW - 3 - kCellW) / 2, y0 + i * (h + kGap), kCellW, h);
     }
     // The app whose row is nearest to (x, y): anywhere on the dock panel counts, gaps included,
     // so a thumb never misses. -1 when the touch is outside the panel.

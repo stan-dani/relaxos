@@ -9,7 +9,7 @@ namespace relax {
 
 class System : public Context {
 public:
-    static constexpr int kMaxApps = 8;
+    static constexpr int kMaxApps = 10;
     // A dock opened or moved with button 2 closes by itself after this long without another press,
     // counted from when the panel has finished showing the change (a refresh takes ~1 s);
     // until then button 1 selects in the dock.

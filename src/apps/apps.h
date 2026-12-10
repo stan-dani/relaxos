@@ -1,4 +1,4 @@
-// The six RelaxOS apps, in dock order: Clock, Photos, Notes, To-do, Calendar, Weather.
+// The RelaxOS apps, in dock order: Clock, Photos, Notes, To-do, Calendar, Weather, Reader, Games.
 #pragma once
 #include "../os/system.h"
 

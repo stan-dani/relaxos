@@ -1,12 +1,13 @@
 # RelaxOS
 
 A calm, e-ink-first operating system for the Seeed reTerminal Sticky (ESP32-S3, 3.97" 800×480
-touch e-paper). Six apps (Clock, Photos, Notes, To-do, Calendar, Weather) share one pattern: a
-list of designs, then one design full screen. See [docs/PLAN.md](docs/PLAN.md).
+touch e-paper). Eight apps (Clock, Photos, Notes, To-do, Calendar, Weather, Reader, Games) share
+one pattern: a list of designs, then one design full screen. See [docs/PLAN.md](docs/PLAN.md).
 
-**Status: phase 2 (navigation and app framework) in the simulator.** The core draws the Clock "Classic" face and the
-status pill; the RefreshManager turns every change into the smallest refresh that covers it. The
-Sticky's display driver waits on phase 0 (hardware bring-up).
+**Status: phases 0–4 done, phase 5 (power and polish) in progress; open work is in the GitHub
+issues.** It runs on the Sticky: Wi-Fi settings and content pages, weather, an ICS calendar, a
+battery log, light and deep sleep. Reader shows EPUB books added on the content page; Games has
+2048, Minesweeper and Sudoku.
 
 ## Browser simulator
 
@@ -38,11 +39,11 @@ src/core/       types, float math, text helpers (no STL, no heap)
 src/hal/        DisplayDriver interface; web/ = simulator exports, sticky/ = device (phase 0 stub)
 src/gfx/        canvas renderer, bitmap fonts, line icons
 src/os/         System, InputManager, RefreshManager, GalleryApp, dock, status pill
-src/apps/       Clock (three faces) and the other five apps
-src/apps/clock/ Classic face
+src/apps/       the eight apps (reader/ = Reader, games/ = 2048, Minesweeper, Sudoku)
+src/hal/sticky/reader/  EPUB books on the Sticky; atomic14/ = the book engine (see Credits)
 tools/          font generator, wasm inliner, headless snapshot
 web/            simulator page
-assets/fonts/   Inter (SIL Open Font License, see LICENSE-Inter.txt)
+assets/fonts/   Inter and Literata (SIL Open Font License, see LICENSE-*.txt)
 ```
 
 ## Device build
@@ -50,3 +51,18 @@ assets/fonts/   Inter (SIL Open Font License, see LICENSE-Inter.txt)
 `platformio.ini` has an `env:sticky` starting point. Run `python3 tools/gen_fonts.py` first. It has
 not been built against the hardware yet: phase 0 confirms the board settings, display controller,
 touch controller and button pins.
+
+## Credits
+
+- **Book engine:** the Reader opens and lays out EPUB files with the engine of
+  [diy-esp32-epub-reader](https://github.com/atomic14/diy-esp32-epub-reader) by Chris Greening
+  (atomic14), MIT licence. It is also the project that
+  [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader) started from, which
+  inspired the Reader. The copied files are in `src/hal/sticky/reader/atomic14/` with their licence;
+  RelaxOS's changes are noted at the top of each changed file.
+- **miniz** (MIT) for unzipping and **TinyXML-2** (zlib licence) for XML, both used by the book
+  engine; their licences are next to them in `src/hal/sticky/reader/atomic14/`.
+- **Fonts:** [Inter](https://rsms.me/inter/) for the interface and
+  [Literata](https://github.com/googlefonts/literata) for books, both SIL Open Font License 1.1.
+- **Games:** 2048 follows Gabriele Cirulli's game; Minesweeper and Sudoku are classic puzzles. The
+  code is written for RelaxOS.

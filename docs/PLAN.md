@@ -189,6 +189,15 @@ Done when: the Sticky runs a day on real data without a cable.
 Done when: battery life is measured, sleep current and wakeups per hour are as low as the hardware
 allows, and nobody needs the hints twice.
 
+### Phase 6 – Reader and Games
+- [x] Reader: EPUB books uploaded on the content page (/api/book), kept in /books on flash; opened
+      and laid out with atomic14's diy-esp32-epub-reader engine (MIT) in Literata; headings, bold,
+      italic, justified text; position per book kept on flash; tap halves, swipes or buttons turn
+      pages. A sample book in the simulator and while no book is added. Not yet: pictures, tables.
+- [x] Games: 2048 (arrow pad), Minesweeper (dig/flag, safe first tap), Sudoku (unique puzzles,
+      clash marks); boards kept while the Sticky runs (not through deep sleep yet).
+- [x] Dock fits 8 apps (cells shrink from 110 to 87 px above 6 apps).
+
 ### Later
 Landscape layouts, runtime apps, OTA updates.
 

@@ -99,6 +99,27 @@ void drawIcon(Canvas& c, Icon icon, float x, float y, float size, float stroke, 
             p.arc(12.2f, 14.6f, 5.4f, 190, 330);
             p.arc(9, 17, 3, 90, 200);
             break;
+        case Icon::Book:  // an open book: two pages meeting at the spine
+            p.line(12, 6.5f, 12, 20);
+            p.line(12, 6.5f, 9, 5);
+            p.line(9, 5, 3, 5);
+            p.line(3, 5, 3, 18);
+            p.line(3, 18, 9, 18);
+            p.line(9, 18, 12, 20);
+            p.line(12, 6.5f, 15, 5);
+            p.line(15, 5, 21, 5);
+            p.line(21, 5, 21, 18);
+            p.line(21, 18, 15, 18);
+            p.line(15, 18, 12, 20);
+            break;
+        case Icon::Games:  // a die showing five
+            p.roundRect(4, 4, 16, 16, 3);
+            p.dot(8.5f, 8.5f, 1.6f);
+            p.dot(15.5f, 8.5f, 1.6f);
+            p.dot(12, 12, 1.6f);
+            p.dot(8.5f, 15.5f, 1.6f);
+            p.dot(15.5f, 15.5f, 1.6f);
+            break;
     }
 }
 
