@@ -12,6 +12,7 @@
 #include "settings_page.h"
 #include "content_page.h"
 #include "storage.h"
+#include "battery_log.h"
 #include "../../core/env.h"
 #include "../../core/date.h"
 #include "../../core/store.h"
@@ -309,6 +310,13 @@ void startServer() {
     gServer.on("/content", HTTP_GET, []() {
         logRequest();
         gServer.send_P(200, "text/html; charset=utf-8", kContentPage);
+    });
+    gServer.on("/api/battery", HTTP_GET, []() {  // the battery log (battery_log.h)
+        keepAwake();
+        File f = LittleFS.open(battlog::path(), FILE_READ);
+        if (!f) { gServer.send(200, "text/plain", "empty\n"); return; }
+        gServer.streamFile(f, "text/csv");
+        f.close();
     });
     gServer.on("/api/data", HTTP_GET, []() {
         keepAwake();

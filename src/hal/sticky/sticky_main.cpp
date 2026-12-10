@@ -22,6 +22,7 @@
 #include "../../apps/apps.h"
 #include "../../core/env.h"
 #include "net.h"
+#include "battery_log.h"
 
 namespace relax {
 namespace {
@@ -148,6 +149,29 @@ int readBatteryPercent() {
     return pct >= 0 && pct <= 100 ? pct : -1;
 }
 
+// Voltage (0x08, mV), average current (0x14, mA, signed) and remaining capacity (0x10, mAh).
+int readGaugeWord(uint8_t reg) {
+    Wire1.beginTransmission(kBatteryGauge);
+    Wire1.write(reg);
+    if (Wire1.endTransmission(false) != 0) return INT32_MIN;
+    if (Wire1.requestFrom((int)kBatteryGauge, 2) != 2) return INT32_MIN;
+    int lo = Wire1.read(), hi = Wire1.read();
+    return (int16_t)(lo | hi << 8);
+}
+uint32_t gLightWakes = 0;  // light-sleep wakeups since the last battery log line
+void logBattery(const char* event) {
+    battlog::Reading r;
+    r.percent = readBatteryPercent();
+    int v = readGaugeWord(0x08), a = readGaugeWord(0x14), c = readGaugeWord(0x10);
+    if (v != INT32_MIN) r.millivolts = (uint16_t)v;
+    if (a != INT32_MIN) r.milliamps = a;
+    if (c != INT32_MIN) r.remainingMah = (uint16_t)c;
+    battlog::append(event, r, net::radioActive(), gLightWakes);
+    gLog.printf("[battery] %s: %d%%, %d mV, %d mA, %d mAh left, %lu wakeups\n", event, r.percent,
+                r.millivolts, r.milliamps, r.remainingMah, (unsigned long)gLightWakes);
+    gLightWakes = 0;
+}
+
 // ---- Indoor climate: SHT40, high-precision single shot (command 0xFD, 6 bytes back) ----
 bool readClimate(float& tempC, float& humidity) {
     Wire1.beginTransmission(kClimateSensor);
@@ -267,6 +291,7 @@ void lightSleep() {
     esp_sleep_enable_gpio_wakeup();
     esp_sleep_enable_timer_wakeup((uint64_t)sleepMs * 1000);
     esp_light_sleep_start();
+    gLightWakes++;
     for (int pin : kButtonPins) gpio_wakeup_disable((gpio_num_t)pin);
     if (gTouchOk) gpio_wakeup_disable((gpio_num_t)PIN_TOUCH_INT);
     attachButtonInterrupts();
@@ -289,6 +314,7 @@ void deepSleep() {
     gSavedMagic = kSavedMagic;
     gSavedApp = snap.app;
     gSavedAppState = snap.appState;
+    logBattery("sleep");
     gLog.println("[relaxos] deep sleep: press a button to wake");
     gLog.flush();
     static_cast<Panel_EPaper&>(gDisplay.panel()).relaxSleep();
@@ -410,13 +436,14 @@ void setup() {
         gLog.println("[relaxos] woke from deep sleep");
     }
     gSavedMagic = 0;
+    logBattery(wokeFromSleep ? "wake" : "boot");
     gLastUse = millis();
     gSystem.step();  // first screen: full refresh
     gLog.println("[relaxos] ready");
 }
 
 void loop() {
-    static uint32_t lastSecond = 0, lastBattery = 0;
+    static uint32_t lastSecond = 0, lastBattery = 0, lastBatteryLog = 0;
     uint32_t ms = millis();
     pollButtons(ms);
     pollTouch(ms);
@@ -432,6 +459,10 @@ void loop() {
             net::setLowBattery(battery < 15);
         }
     }
+    if (ms - lastBatteryLog >= 15UL * 60000UL) {
+        if (lastBatteryLog != 0 || ms >= 15UL * 60000UL) logBattery("tick");
+        lastBatteryLog = ms;
+    }
     {
         unsigned long s0 = millis();
         gPanelMs = 0;
@@ -445,6 +476,8 @@ void loop() {
         if (ch == 'd') dumpScreen();
         if (ch == 'c') deepClean();
         if (ch == 's') net::printSettings(gLog);
+        if (ch == 'b') battlog::print(gLog);
+        if (ch == 'B') { battlog::clear(); gLog.println("[battery log] cleared"); logBattery("start"); }
         if (ch == 'k') {  // keep-awake test: faster fast refreshes, broke the dock once (10 Dec)
             Panel_EPaper& p = static_cast<Panel_EPaper&>(gDisplay.panel());
             p.relaxKeepAwake = !p.relaxKeepAwake;
