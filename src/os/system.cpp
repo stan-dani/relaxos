@@ -204,6 +204,8 @@ void System::handle(const InputEvent& e) {
 }
 
 void System::render() {
+    // Draw only what will be refreshed: the rest of the framebuffer already holds the last frame.
+    canvas_.setClip(refresh_.pendingRegion());
     canvas_.clear(kPaper);
     if (appCount_) apps_[current_]->draw(canvas_, *this);
     TextBuf<8> text;
@@ -220,6 +222,7 @@ void System::render() {
     }
     StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
     if (dockOpen_ && !notice_ && voice_ == Voice::Idle) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
+    canvas_.resetClip();
 }
 
 bool System::step() {

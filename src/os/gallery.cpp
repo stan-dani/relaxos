@@ -5,6 +5,11 @@ namespace relax {
 
 namespace {
 const Rect kScreen(0, 0, kScreenW, kScreenH);
+// A card's area to redraw: its border stroke reaches a little past the card rect.
+Rect cardArea(int slot) {
+    Rect r = GalleryApp::cardRect(slot);
+    return Rect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+}
 // Thumbnail: the 480 x 800 design at 0.3 scale (144 x 240), centred in the card's picture area.
 constexpr int kThumbW = 144, kThumbH = 240;
 }  // namespace
@@ -28,7 +33,7 @@ void GalleryApp::moveFocus(Context& ctx, int delta) {
     int before = focus_;
     focus_ = (focus_ + delta + n) % n;
     if (before / 4 != focus_ / 4) ctx.invalidate(kScreen, "next list page");
-    else ctx.invalidate(cardRect(before % 4).unite(cardRect(focus_ % 4)), "move focus");
+    else ctx.invalidate(cardArea(before % 4).unite(cardArea(focus_ % 4)), "move focus");
 }
 
 void GalleryApp::listPage(Context& ctx, int delta) {
@@ -81,7 +86,7 @@ void GalleryApp::onMinute(Context& ctx) {
         return;
     }
     for (int i = 0; i < pageItems(); i++)
-        if (itemShowsTime(pageStart() + i)) ctx.invalidate(cardRect(i), "minute tick (thumbnail)");
+        if (itemShowsTime(pageStart() + i)) ctx.invalidate(cardArea(i), "minute tick (thumbnail)");
 }
 
 void GalleryApp::draw(Canvas& c, Context& ctx) {
@@ -101,6 +106,7 @@ void GalleryApp::drawList(Canvas& c, Context& ctx) {
     for (int slot = 0; slot < pageItems(); slot++) {
         int i = start + slot;
         Rect r = cardRect(slot);
+        if (cardArea(slot).intersect(c.clip()).empty()) continue;  // not being redrawn: skip the costly thumbnail
         bool focus = i == focus_;
         // The focused card (for the buttons) gets a 4 px border instead of 2.
         c.strokeRoundRect(r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f, 17, focus ? 4.0f : 2.0f, kInk);

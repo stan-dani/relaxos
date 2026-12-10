@@ -21,6 +21,7 @@ public:
     uint8_t* pixels() { return px_; }
     void setClip(const Rect& r) { clip_ = r.intersect(Rect(0, 0, w_, h_)); }
     void resetClip() { clip_ = Rect(0, 0, w_, h_); }
+    const Rect& clip() const { return clip_; }
 
     void clear(uint8_t c);
     void fillRect(const Rect& r, uint8_t c);

@@ -6,10 +6,7 @@ namespace relax {
 
 bool Canvas::mono = true;
 
-void Canvas::clear(uint8_t c) {
-    for (int y = 0; y < h_; y++)
-        for (int x = 0; x < w_; x++) px_[y * w_ + x] = mono ? shade(x, y, c) : c;
-}
+void Canvas::clear(uint8_t c) { fillRect(clip_, c); }  // within the clip: see System::render
 
 void Canvas::fillRect(const Rect& r, uint8_t c) {
     Rect a = r.intersect(clip_);

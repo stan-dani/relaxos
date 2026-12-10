@@ -44,9 +44,13 @@ public:
     int height() const override { return kScreenH; }
     void flush(const uint8_t* fb, const Rect& r, RefreshMode mode, const char* reason) override {
         unsigned long c0 = millis();
+        // One address window for the whole region, then the pixels row by row: much faster than
+        // drawPixel(), which sets a window per pixel.
+        IPanel& panel = gDisplay.panel();
+        panel.setAddrWindow(r.x, r.y, r.right() - 1, r.bottom() - 1);
         for (int y = r.y; y < r.bottom(); y++) {
             const uint8_t* row = fb + y * kScreenW;
-            for (int x = r.x; x < r.right(); x++) gDisplay.drawPixel(x, y, row[x] < 128 ? TFT_BLACK : TFT_WHITE);
+            for (int x = r.x; x < r.right(); x++) panel.writePixel(row[x] < 128 ? 0x0000 : 0xFFFF);
         }
         unsigned long t0 = millis();
         unsigned long copyMs = t0 - c0;
