@@ -928,7 +928,7 @@ bool Panel_EPaper::relaxSeedOld() {  // RelaxOS patch 4
     } else {
         memcpy(_oldFrameBuffer, _frameBuffer, bufSize);
     }
-    // RelaxOS patch 4b (4c: diagnostics): the SSD1677 driver sends its own copy of the previous frame as the old picture in a fast
+    // RelaxOS patch 4b (4c: diagnostics, 5: Sticky auto driver): the SSD1677 driver sends its own copy of the previous frame as the old picture in a fast
     // refresh (it overrides the one above), so that copy must match too: the frame in the order
     // a full refresh sends it (mirrored rows bit- and byte-reversed).
     uint8_t* sent = static_cast<uint8_t*>(allocateEPaperMemory(bufSize));

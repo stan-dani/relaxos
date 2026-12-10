@@ -80,13 +80,15 @@ fi
 # RelaxOS patches for Seeed_GFX2 (in seeed_gfx2_patched/): 1) partial refreshes send the old image
 # (fixes streaks), 2) the controller can stay awake between partial refreshes (faster),
 # 3) keeping it awake also keeps the driver's copy of the screen right,
-# 4) after deep sleep it can be told what the screen still shows (fast minute updates).
+# 4) after deep sleep it can be told what the screen still shows (fast minute updates),
+# 5) the Sticky's auto driver (SSD1677 or SSD2677) passes those on to the chip fitted.
 GFX_DIR="$LIBS/Seeed_GFX2/src/panel"
-if ! grep -q "RelaxOS patch 4b (4c" "$GFX_DIR/Panel_EPaper.cpp"; then
+if ! grep -q "5: Sticky auto driver" "$GFX_DIR/Panel_EPaper.cpp"; then
     echo "Updating Seeed_GFX2 with the RelaxOS patches"
     cp "$HERE/seeed_gfx2_patched/Panel_EPaper.cpp" "$HERE/seeed_gfx2_patched/Panel_EPaper.h" "$GFX_DIR/"
     cp "$HERE/seeed_gfx2_patched/core/Driver.h" "$GFX_DIR/../core/"
-    cp "$HERE/seeed_gfx2_patched/driver/epaper/Driver_SSD1677.h" "$GFX_DIR/../driver/epaper/"
+    cp "$HERE/seeed_gfx2_patched/driver/epaper/Driver_SSD1677.h" "$HERE/seeed_gfx2_patched/driver/epaper/Driver_SSD2677.h" \
+       "$HERE/seeed_gfx2_patched/driver/epaper/Driver_Sticky_Auto.h" "$GFX_DIR/../driver/epaper/"
 fi
 
 # 4. Build (not for "log")
