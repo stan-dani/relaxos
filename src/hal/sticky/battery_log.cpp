@@ -13,10 +13,11 @@ constexpr const char* kHeader = "utc,local,uptime_s,event,percent,mV,mA_avg,mAh_
 const char* path() { return kPath; }
 
 void append(const char* event, const Reading& r, bool wifi, uint32_t wakes) {
+    bool fresh = !LittleFS.exists(kPath);  // (size() reads 0 on a file opened for appending)
     File f = LittleFS.open(kPath, FILE_APPEND, true);
     if (!f) return;
-    if (f.size() >= kMaxBytes) { f.close(); return; }  // full: keep the start of the measurement
-    if (f.size() == 0) f.print(kHeader);
+    if (!fresh && LittleFS.open(kPath, FILE_READ).size() >= kMaxBytes) { f.close(); return; }  // full
+    if (fresh) f.print(kHeader);
     time_t now = time(nullptr);
     char local[20] = "";
     if (now > 1700000000) {

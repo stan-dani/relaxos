@@ -323,27 +323,36 @@ bool mountCard() {
 // After the set time without use: the screen keeps its picture with an "Asleep" bar, everything
 // else switches off, and any button wakes the chip (it restarts, then comes back to the same screen).
 RTC_DATA_ATTR int gSavedMagic = 0, gSavedApp = 0, gSavedAppState = 0;
+// How far deepSleep() got, kept through a reset: the next start logs it ("boot r4 s3" = reset
+// reason 4, stopped after step 3), to find where going to sleep fails.
+RTC_NOINIT_ATTR int gSleepStage;
 constexpr int kSavedMagic = 0x52454C58;  // "RELX"
 char gBanner[64];
 
 void deepSleep() {
+    gSleepStage = 1;
     Time t = now();
     snprintf(gBanner, sizeof gBanner, "Asleep since %02d:%02d · press a button", t.hour, t.minute);
     gSystem.setSleepBanner(gBanner);
     gSystem.step();
+    gSleepStage = 2;
     System::Snapshot snap = gSystem.snapshot();
     gSavedMagic = kSavedMagic;
     gSavedApp = snap.app;
     gSavedAppState = snap.appState;
     logBattery("sleep");
+    gSleepStage = 3;
     gLog.println("[relaxos] deep sleep: press a button to wake");
     gLog.flush();
     static_cast<Panel_EPaper&>(gDisplay.panel()).relaxSleep();
+    gSleepStage = 4;
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
     digitalWrite(PIN_TOUCH_POWER, LOW);  // touch off
+    gSleepStage = 5;
     SD.end();
     digitalWrite(PIN_SD_POWER, LOW);     // memory card off
+    gSleepStage = 6;
     uint64_t mask = 0;
     for (int pin : kButtonPins) {
         mask |= 1ULL << pin;
@@ -358,6 +367,7 @@ void deepSleep() {
     gpio_hold_en((gpio_num_t)PIN_POWER_HOLD);
     gpio_hold_en((gpio_num_t)PIN_POWER_LOCK);
     gpio_deep_sleep_hold_en();
+    gSleepStage = 7;  // asleep: a reset from here on happened during deep sleep
     esp_deep_sleep_start();
 }
 
@@ -469,7 +479,13 @@ void setup() {
         gLog.println("[relaxos] woke from deep sleep");
     }
     gSavedMagic = 0;
-    logBattery(wokeFromSleep ? "wake" : "boot");
+    {
+        char ev[32];
+        snprintf(ev, sizeof ev, "%s r%d s%d", wokeFromSleep ? "wake" : "boot", (int)esp_reset_reason(),
+                 gSleepStage >= 0 && gSleepStage <= 7 ? gSleepStage : 0);
+        gSleepStage = 0;
+        logBattery(ev);
+    }
     gLastUse = millis();
     gSystem.step();  // first screen: full refresh
     gLog.println("[relaxos] ready");
