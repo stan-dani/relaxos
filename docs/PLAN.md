@@ -197,8 +197,11 @@ allows, and nobody needs the hints twice.
       Books go on the microSD card (/sd/books, shares the panel's SPI bus) when one is in.
 - [x] Chess against the Sticky: mcu-max engine (MIT), three levels, legal-move dots, undo; the
       engine answers after your move is on screen (App::onIdle).
-- [x] Games: 2048 (arrow pad), Minesweeper (dig/flag, safe first tap), Sudoku (unique puzzles,
-      clash marks); boards kept while the Sticky runs (not through deep sleep yet).
+- [x] Games: 2048 (arrow pad); six of Simon Tatham's puzzles (MIT): Sudoku, Mines, Pattern,
+      Light Up, Bridges, Net. Front end pz_glue.c + tatham_game.cpp: each puzzle draws into its own
+      picture; greys become 3 px stripes, per-puzzle colour tweaks; tap / mark modes, digit pad,
+      Bridges by tapping two islands. The simulator links wasi-libc for them (build-web.sh).
+      Boards are kept while the Sticky runs (not through deep sleep yet).
 - [x] Dock fits 8 apps (cells shrink from 110 to 87 px above 6 apps).
 
 ### Later

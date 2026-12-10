@@ -15,10 +15,17 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const [wasmPath, ...steps] = process.argv.slice(2);
+let x;
+// The puzzles use a C library (wasi-libc); its few system calls get stand-ins.
+const wasi = new Proxy({}, { get: (_, name) => (name === 'proc_exit' ? (c) => { throw new Error('exit ' + c); } : (name === 'environ_sizes_get' || name === 'args_sizes_get') ? (a, b) => { const v = new Uint32Array(x.memory.buffer); v[a >> 2] = 0; v[b >> 2] = 0; return 0; } : (name === 'environ_get' || name === 'args_get') ? () => 0 : name === 'fd_write' ? (fd, iovs, n, out) => { const v = new Uint32Array(x.memory.buffer); let t = 0; for (let i = 0; i < n; i++) t += v[(iovs >> 2) + 2 * i + 1]; v[out >> 2] = t; return 0; }
+  : name === 'random_get' ? (p, n) => { const m = new Uint8Array(x.memory.buffer, p, n); for (let i = 0; i < n; i++) m[i] = (Math.random() * 256) | 0; return 0; }
+  : name === 'clock_time_get' ? (id, prec, p) => { new BigUint64Array(x.memory.buffer, p, 1)[0] = BigInt(Date.now()) * 1000000n; return 0; }
+  : () => 52) });
 const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), {
   env: { js_sin: Math.sin, js_cos: Math.cos },
+  wasi_snapshot_preview1: wasi,
 });
-const x = instance.exports;
+x = instance.exports;
 const MODES = ['partial', 'full b/w', 'full grey'];
 const cstr = (p) => { const m = new Uint8Array(x.memory.buffer); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); };
 let ms = 1000;

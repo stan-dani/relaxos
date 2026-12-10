@@ -156,7 +156,7 @@ function cstr(p) { const m = new Uint8Array(x.memory.buffer); let e = p; while (
 
 async function boot() {
   const bytes = Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0));
-  const { instance } = await WebAssembly.instantiate(bytes, { env: { js_sin: Math.sin, js_cos: Math.cos } });
+  const { instance } = await WebAssembly.instantiate(bytes, { env: { js_sin: Math.sin, js_cos: Math.cos }, wasi_snapshot_preview1: new Proxy({}, { get: (_, name) => (name === 'proc_exit' ? (c) => { throw new Error('exit ' + c); } : (name === 'environ_sizes_get' || name === 'args_sizes_get') ? (a, b) => { const v = new Uint32Array(x.memory.buffer); v[a >> 2] = 0; v[b >> 2] = 0; return 0; } : (name === 'environ_get' || name === 'args_get') ? () => 0 : name === 'fd_write' ? (fd, iovs, n, out) => { const v = new Uint32Array(x.memory.buffer); let t = 0; for (let i = 0; i < n; i++) t += v[(iovs >> 2) + 2 * i + 1]; v[out >> 2] = t; return 0; } : name === 'random_get' ? (p, n) => { const m = new Uint8Array(x.memory.buffer, p, n); for (let i = 0; i < n; i++) m[i] = (Math.random() * 256) | 0; return 0; } : name === 'clock_time_get' ? (id, prec, p) => { new BigUint64Array(x.memory.buffer, p, 1)[0] = BigInt(Date.now()) * 1000000n; return 0; } : () => 52) }) });
   x = instance.exports;
   x.__wasm_call_ctors();
   x.relax_init();

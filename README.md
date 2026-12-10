@@ -7,7 +7,7 @@ one pattern: a list of designs, then one design full screen. See [docs/PLAN.md](
 **Status: phases 0–4 done, phase 5 (power and polish) in progress; open work is in the GitHub
 issues.** It runs on the Sticky: Wi-Fi settings and content pages, weather, an ICS calendar, a
 battery log, light and deep sleep. Reader shows EPUB books added on the content page; Games has
-Chess, 2048, Minesweeper and Sudoku.
+Chess, 2048 and six of Simon Tatham's puzzles (Sudoku, Mines, Pattern, Light Up, Bridges, Net).
 
 ## Browser simulator
 
@@ -17,7 +17,8 @@ builds up with partial refreshes. A stats panel logs each refresh (reason, mode,
 the screen) and the RefreshManager's ghosting estimate.
 
 ```sh
-./build-web.sh          # needs clang + wasm-ld (LLVM 15+) and python3 with Pillow
+./build-web.sh          # needs clang + wasm-ld (LLVM 15+), python3 with Pillow, and wasi-sysroot
+                        # + libclang_rt.builtins-wasm32 from wasi-sdk 25 in ~/wasi (see build-web.sh)
 open dist/index.html    # any browser, no server needed
 ```
 
@@ -39,7 +40,7 @@ src/core/       types, float math, text helpers (no STL, no heap)
 src/hal/        DisplayDriver interface; web/ = simulator exports, sticky/ = device (phase 0 stub)
 src/gfx/        canvas renderer, bitmap fonts, line icons
 src/os/         System, InputManager, RefreshManager, GalleryApp, dock, status pill
-src/apps/       the eight apps (reader/ = Reader, games/ = Chess, 2048, Minesweeper, Sudoku)
+src/apps/       the eight apps (reader/ = Reader; games/ = Chess, 2048, tatham/ puzzles)
 src/hal/sticky/reader/  EPUB books on the Sticky; atomic14/ = the book engine (see Credits)
 tools/          font generator, wasm inliner, headless snapshot
 web/            simulator page
@@ -68,5 +69,9 @@ touch controller and button pins.
   micro-Max), MIT licence, in `src/apps/games/mcu-max/` with its licence; the board and controls
   are RelaxOS's. Chess pieces are drawn from the DejaVu Sans symbols (Bitstream Vera licence,
   `assets/fonts/LICENSE-DejaVu.txt`).
-- **Games:** 2048 follows Gabriele Cirulli's game; Minesweeper and Sudoku are classic puzzles. The
-  code is written for RelaxOS.
+- **Puzzles:** Sudoku (Solo), Mines, Pattern, Light Up, Bridges and Net are from
+  [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/),
+  MIT licence, copyright Simon Tatham and contributors (see `src/apps/games/tatham/LICENCE.txt`).
+  The files are unchanged apart from a note at the top of `puzzles.h`; RelaxOS adds the front end
+  (`pz_glue.c`, `tatham_game.cpp`) that draws them in black and white for e-paper.
+- **2048** follows Gabriele Cirulli's game; the code is written for RelaxOS.

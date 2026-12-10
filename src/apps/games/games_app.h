@@ -1,8 +1,10 @@
-// Games: a shelf of small games (Chess, 2048, Minesweeper, Sudoku). The list shows each game's board as
+// Games: Chess (mcu-max), 2048, and six of Simon Tatham's puzzles (Sudoku, Mines, Pattern, Light Up,
+// Bridges, Net). The list shows each game's board as
 // it was left; opening one continues it. Swipe up or hold button 3 goes back to the list.
 #pragma once
 #include "../../os/gallery.h"
 #include "games.h"
+#include "tatham_game.h"
 
 namespace relax {
 
@@ -23,11 +25,15 @@ protected:
     void drawItem(Canvas& c, int i, const Time& t) const override;
 
 private:
-    static constexpr int kGames = 4;
+    static constexpr int kGames = 8;
     Chess chess_;
     Game2048 g2048_;
-    Minesweeper mines_;
-    Sudoku sudoku_;
+    TathamGame solo_{PZ_SOLO, "Sudoku", "", nullptr, nullptr};
+    TathamGame mines_{PZ_MINES, "Mines", "9x9n10", "Dig", "Flag"};
+    TathamGame pattern_{PZ_PATTERN, "Pattern", "10x10", "Fill", "Dot"};
+    TathamGame lightup_{PZ_LIGHTUP, "Light Up", "", "Bulb", "Dot"};
+    TathamGame bridges_{PZ_BRIDGES, "Bridges", "", "Bridge", "Block"};
+    TathamGame net_{PZ_NET, "Net", "", "Turn left", "Turn right"};
     Game* games_[kGames];
     bool seeded_ = false;
 };

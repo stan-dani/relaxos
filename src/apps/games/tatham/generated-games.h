@@ -1,0 +1,6 @@
+GAME(bridges)
+GAME(lightup)
+GAME(mines)
+GAME(net)
+GAME(pattern)
+GAME(solo)

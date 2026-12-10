@@ -49,47 +49,6 @@ private:
     mutable char meta_[24] = {};
 };
 
-class Minesweeper : public Game {
-public:
-    static constexpr int kCols = 8, kRows = 10, kMines = 12, kCell = 53;
-    const char* name() const override { return "Minesweeper"; }
-    const char* meta() const override;
-    void newGame(uint32_t seed) override;
-    void draw(Canvas& c) const override;
-    bool onEvent(Context& ctx, const InputEvent& e) override;
-
-private:
-    static Rect cellRect(int i);
-    void placeMines(int safe);
-    int around(int i) const;
-    void reveal(int i);
-    bool mine_[kCols * kRows] = {}, open_[kCols * kRows] = {}, flag_[kCols * kRows] = {};
-    bool placed_ = false, lost_ = false, won_ = false, flagMode_ = false;
-    int boom_ = -1;
-    Rng rng_;
-    mutable char meta_[24] = {};
-};
-
-class Sudoku : public Game {
-public:
-    static constexpr int kCell = 46;
-    const char* name() const override { return "Sudoku"; }
-    const char* meta() const override;
-    void newGame(uint32_t seed) override;
-    void draw(Canvas& c) const override;
-    bool onEvent(Context& ctx, const InputEvent& e) override;
-
-private:
-    static Rect cellRect(int i);
-    static Rect padRect(int k);  // 0..8 = digits 1..9, 9 = erase
-    bool conflict(int i) const;
-    bool solved() const;
-    uint8_t given_[81] = {}, value_[81] = {};
-    int sel_ = -1;
-    Rng rng_;
-    mutable char meta_[24] = {};
-};
-
 // Chess against the Sticky, with the mcu-max engine (by Gissio, MIT; mcu-max/). You play white.
 class Chess : public Game {
 public:
