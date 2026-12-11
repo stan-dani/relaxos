@@ -141,14 +141,14 @@ void System::setDock(bool open, const char* reason) {
     dockOpen_ = open;
     dockByButton_ = false;
     dockFocus_ = open ? current_ : -1;
-    refresh_.invalidate(Dock::region(), reason);
+    refresh_.invalidate(Dock::region(appCount_), reason);
 }
 
 void System::switchTo(int app) {
     dockOpen_ = false;
     dockByButton_ = false;
     dockFocus_ = -1;
-    if (app == current_) { refresh_.invalidate(Dock::region(), "close dock"); return; }
+    if (app == current_) { refresh_.invalidate(Dock::region(appCount_), "close dock"); return; }
     current_ = app;
     // A fast refresh of the whole screen (~1 s instead of a 2.2 s flash). Its ghosting counts towards
     // the budget, so a clean full refresh still comes after a few switches.
@@ -175,7 +175,7 @@ void System::handle(const InputEvent& e) {
         if (!dockOpen_) {
             dockOpen_ = true;
             dockFocus_ = (current_ + 1) % appCount_;
-            refresh_.invalidate(Dock::region(), "open dock (button)");
+            refresh_.invalidate(Dock::region(appCount_), "open dock (button)");
         } else {
             int before = dockFocus_;
             dockFocus_ = (dockFocus_ + 1) % appCount_;

@@ -6,35 +6,56 @@
 namespace relax {
 
 struct Dock {
-    // Sized for a thumb: the panel is ~235 px per inch, so a 126 x 110 px cell is about 14 x 12 mm.
-    static constexpr int kW = 150;       // panel width
-    static constexpr int kShadow = 8;    // dither strip beside it
+    // Sized for a thumb: the panel is ~235 px per inch, so a 126 x 87 px cell is about 14 x 9 mm.
+    // Up to 8 apps sit in one column, as before; each further 8 add a column to the right, and the
+    // third column makes the dock the whole screen (24 apps).
+    static constexpr int kColW = 150;    // width of the one-column dock
+    static constexpr int kStep = 134;    // each further column: a cell plus the gap
+    static constexpr int kShadow = 8;    // white strip beside it
     static constexpr int kCellW = 126, kCellH = 110, kGap = 8;
     static constexpr int kIcon = 56;
+    static constexpr int kPerColumn = 8, kMaxColumns = 3;
 
-    // The strip a show/hide touches (panel + shadow), for a partial refresh.
-    static Rect region() { return Rect(0, 0, kW + kShadow, kScreenH); }
-    // Up to 6 apps get the full cell; more share the height (8 apps: 87 px, still about 9 mm).
+    static int columns(int count) {
+        int c = (count + kPerColumn - 1) / kPerColumn;
+        return c < 1 ? 1 : (c > kMaxColumns ? kMaxColumns : c);
+    }
+    static bool fullScreen(int count) { return columns(count) >= kMaxColumns; }
+    // Panel width, its right border included.
+    static int width(int count) { return fullScreen(count) ? kScreenW : kColW + (columns(count) - 1) * kStep; }
+    // The strip a show/hide touches (panel + white strip), for a partial refresh.
+    static Rect region(int count) {
+        int w = width(count) + (fullScreen(count) ? 0 : kShadow);
+        return Rect(0, 0, w > kScreenW ? kScreenW : w, kScreenH);
+    }
+    // Rows in a column: up to 6 get the full cell height, 7-8 share it (8: 87 px, about 9 mm).
+    static int rows(int count) { return count < kPerColumn ? count : kPerColumn; }
     static int cellH(int count) {
-        if (count <= 6) return kCellH;
-        int h = (kScreenH - 48 - (count - 1) * kGap) / count;
+        int n = rows(count);
+        if (n <= 6) return kCellH;
+        int h = (kScreenH - 48 - (n - 1) * kGap) / n;
         return h < kCellH ? h : kCellH;
     }
     static Rect cell(int i, int count) {
-        int h = cellH(count);
-        int total = count * h + (count - 1) * kGap;
+        int n = rows(count), h = cellH(count);
+        int total = n * h + (n - 1) * kGap;
         int y0 = (kScreenH - total) / 2;
-        return Rect((kW - 3 - kCellW) / 2, y0 + i * (h + kGap), kCellW, h);
+        int col = i / kPerColumn, row = i % kPerColumn;
+        int x0 = (kColW - 3 - kCellW) / 2;
+        if (fullScreen(count)) x0 = (kScreenW - (kMaxColumns * kCellW + (kMaxColumns - 1) * kGap)) / 2;
+        return Rect(x0 + col * kStep, y0 + row * (h + kGap), kCellW, h);
     }
-    // The app whose row is nearest to (x, y): anywhere on the dock panel counts, gaps included,
-    // so a thumb never misses. -1 when the touch is outside the panel.
+    // The app nearest to (x, y): anywhere on the dock panel counts, gaps included, so a thumb
+    // never misses. -1 when the touch is outside the panel or on an empty slot.
     static int hit(int x, int y, int count) {
-        if (x < 0 || x >= kW + kShadow || count <= 0) return -1;
-        int best = 0, bestDist = 1 << 30;
+        if (x < 0 || x >= region(count).w || count <= 0) return -1;
+        int best = -1, bestDist = 1 << 30;
         for (int i = 0; i < count; i++) {
             Rect r = cell(i, count);
-            int cy = r.y + r.h / 2, d = y > cy ? y - cy : cy - y;
-            if (d < bestDist) { bestDist = d; best = i; }
+            int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+            int dx = x > cx ? x - cx : cx - x, dy = y > cy ? y - cy : cy - y;
+            if (dx > r.w / 2 + kGap) continue;  // another column
+            if (dy < bestDist) { bestDist = dy; best = i; }
         }
         return best;
     }

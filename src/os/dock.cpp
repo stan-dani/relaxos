@@ -3,11 +3,11 @@
 namespace relax {
 
 void Dock::draw(Canvas& c, App* const* apps, int count, int current, int focus) {
-    c.fillRect(Rect(0, 0, kW, kScreenH), kPaper);
-    c.fillRect(Rect(kW - 3, 0, 3, kScreenH), kInk);
-    // No dithered shadow: single-pixel patterns streak on the Sticky's panel. The strip beside the
-    // border stays white, which also gives the edge a clean margin.
-    c.fillRect(Rect(kW, 0, kShadow, kScreenH), kPaper);
+    Rect area = region(count);
+    c.fillRect(area, kPaper);
+    // A full-screen dock has no edge; otherwise a black border, then a white strip (no dithered
+    // shadow: single-pixel patterns streak on the Sticky's panel).
+    if (!fullScreen(count)) c.fillRect(Rect(width(count) - 3, 0, 3, kScreenH), kInk);
     for (int i = 0; i < count; i++) {
         Rect r = cell(i, count);
         bool on = i == current;
