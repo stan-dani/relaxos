@@ -26,6 +26,18 @@ Controls: click or drag on the screen (touch), the three buttons on the right ed
 +1 minute, <kbd>F</kbd> for a full refresh, a battery slider. Button 1 selects (hold: voice
 assistant), button 2 loops through the dock, button 3 loops through the open app (hold: back).
 
+## Dock design
+
+The dock holds 8 apps in one column. Each further 8 apps add a column, and with a third column
+(17–24 apps) it covers the whole screen. These are the options we compared (option 2 was chosen,
+adapted to keep 8 per column):
+
+![Dock options](docs/images/dock/overview.png)
+
+| Today, 8 apps | Option 2: more columns | Option 1: favourites | Option 1: all apps | Option 3: two pages |
+|---|---|---|---|---|
+| ![](docs/images/dock/today-8-apps.png) | ![](docs/images/dock/option-2-two-columns.png) | ![](docs/images/dock/option-1-favourites.png) | ![](docs/images/dock/option-1-all-apps.png) | ![](docs/images/dock/option-3-two-pages.png) |
+
 ## Tests
 
 ```sh
