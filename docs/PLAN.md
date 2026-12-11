@@ -61,7 +61,7 @@ the panel updates.
 | Decision | Choice |
 | --- | --- |
 | Language | C++17, no STL and no heap in the core, so the same code builds for ESP32 and WebAssembly |
-| Framework | ESP-IDF via PlatformIO, Arduino as a component |
+| Framework | Arduino (`framework = arduino`) via PlatformIO; ESP-IDF functions called directly where needed (sleep, GPIO hold, RTC GPIO). Move to Arduino as an ESP-IDF component only if something needs `sdkconfig` (offline voice with ESP-SR, say) |
 | UI rendering | Own small renderer |
 | Fonts | Inter pre-rendered to 4-level (2-bit) bitmap fonts at fixed sizes |
 | Icons | Line icons drawn from stroke primitives at any size (changed from pre-rendered bitmaps in phase 1) |
@@ -213,6 +213,119 @@ allows, and nobody needs the hints twice.
       Bridges by tapping two islands. The simulator links wasi-libc for them (build-web.sh).
       Boards are kept while the Sticky runs (not through deep sleep yet).
 - [x] Dock fits 8 apps (cells shrink from 110 to 87 px above 6 apps).
+
+### Phase 7 – Habit engine and sensor features
+
+The Sticky learns when, where and how it is used, suggests the next app, and later opens it by
+itself for rules the user approved. Everything runs on the device: a count-based model of a few KB
+in static arrays (no STL, no heap), no neural network and no cloud. The same sensors also drive
+gestures, a learned sleep timeout, smarter full refreshes, room-climate alerts, a battery forecast
+and prefetch.
+
+**Context signals**
+
+| Signal | Source | Encoding | Cost |
+| --- | --- | --- | --- |
+| Time | PCF8563 clock | 48 half-hour slots × weekday/weekend | none |
+| Place | Wi-Fi scan (all networks heard + signal strength), BLE scan later | place cluster id, 0 = unknown | scan only when Wi-Fi is on anyway or placement changed |
+| Placement | LSM6DS3TR-C accelerometer, gyroscope briefly after a wake | mounted, flat, in hand, moving, face down | accelerometer always on in low-power mode; gyroscope a few seconds |
+| Power | BQ27220 | USB, battery OK, battery low | none |
+| Climate | SHT40 | coarse humidity/temperature bucket | none |
+| Previous app | System | app index | none |
+
+**Placement detection** (IMU, no magnetometer on the Sticky)
+
+- Snap onto steel: a sharp, few-millisecond spike caught by the IMU's tap/wake-up interrupt, then
+  sudden stillness.
+- Mounted: screen vertical, perfectly still, no hand tremor for 10 s or more. Flat: gravity on the
+  Z axis and still. In hand: small constant rotation on the gyroscope.
+- Fridge door: a swing around the vertical axis and back, with a jolt on closing (gyroscope).
+- Thresholds come from logged spikes and the 2 s after them, not from the datasheet.
+
+**Place detection** (Wi-Fi fingerprinting)
+
+- Each scan = the 10 strongest networks with their signal strength, neighbours' networks included,
+  matched to stored fingerprints with k-nearest neighbours.
+- Places are clusters with no names needed; one tap on the settings page can name one ("Kitchen").
+- Expect room-level accuracy; adjacent rooms can mix. About 50 fingerprints = a few KB.
+- Never scan on a timer: only when Wi-Fi is on anyway (`net::poke()` after use) or after a
+  placement change.
+
+**Model**
+
+- Decaying Naive Bayes over the signals above. Classes = the apps + NONE ("woke, opened nothing"),
+  so it also learns when not to act. Counts × 0.98 once a day: old habits fade over about a month.
+- App-transition table ("after X comes Y") as the previous-app feature.
+- Rules for the user: frequent context → app cells become rules, e.g. "Mounted · Kitchen ·
+  07:30–08:30 weekdays → Notes". Each rule keeps a trust score Beta(accepts + 1, rejects + 1);
+  Thompson sampling decides whether to show it.
+- Size about 4 KB; prediction takes microseconds.
+
+**From suggesting to acting** (starting values, tuned on replayed logs)
+
+| Tier | Enters when | What the Sticky does |
+| --- | --- | --- |
+| Observe | always | logs only |
+| Suggest | rule seen ≥ 5 times on ≥ 3 days, probability ≥ 0.55 | first press of button 2 focuses the predicted app instead of the next one; button 1 opens it |
+| Act | probability ≥ 0.85, trust high over ≥ 10 suggestions, and the user approved the rule on the settings page | opens the app at a trigger moment (wake, placement change, minute tick), shows "hold ◀ to undo" |
+| Demote | undo within 10 s, or 2 rejections in a row | drops a tier; cooldown 1, 2, 4 … days |
+
+Undo = dock press, a switch to another app, or Back within 10 s of an automatic launch. Taps inside
+the opened app count as acceptance. Never interrupt an app in use; at most one automatic action per
+trigger; quiet hours and a global switch on the settings page.
+
+**Storage**
+
+- `/habit.log` on LittleFS: 16-byte records in a 64 KB ring (about 4,000 events: months of use).
+  Batched in RAM and RTC memory, flushed at app close and before deep sleep.
+- `/habit.model`: counts, fingerprints and rules, about 8 KB, rebuilt from the log if missing or
+  the format changes.
+- `/api/habit` exports the log as JSON; "Forget everything" on the settings page.
+
+**Where it goes in the code**
+
+| Part | File |
+| --- | --- |
+| Log app opens and closes with their source | `src/os/system.cpp`: `switchTo(app, Source)` |
+| Undo and acceptance | `src/os/system.cpp`: `handle()` |
+| Model, rules, decisions | new `src/core/habit.h/.cpp` |
+| Context snapshot | new `src/hal/sticky/context.cpp` (stub in `src/hal/web/`) |
+| IMU driver (Wire1, 0x6A) | new `src/hal/sticky/imu.cpp` |
+| Wi-Fi fingerprints | `src/hal/sticky/net.cpp` |
+| Log and model files | new `src/hal/sticky/habit_log.cpp` (like `battery_log.cpp`) |
+| Flush before sleep, decide on wake | `deepSleep()` and `setup()` in `sticky_main.cpp` |
+| Settings, export | `net.cpp` next to `/api/battery` |
+| Tests and log replay | `test/test_habit.cpp` in `run-tests.sh` |
+
+**Sensor features**
+
+| Feature | How it works | Where in the code |
+| --- | --- | --- |
+| Flip and tap gestures | IMU hardware interrupts, no ML: face down → do not disturb or focus timer; double tap → next page; pick up → wake | `imu.cpp` raises InputEvents; `System::handle()` acts |
+| Wake on pick-up | IMU interrupt as a deep-sleep wake source next to the buttons; first check on the schematic that GPIO7 carries the IMU interrupt | `deepSleep()` wake mask, `setup()` wake cause |
+| Learned sleep timeout | per placement, about the 90th percentile of past session lengths from the habit log; replaces the fixed 10 min | `sticky_main.cpp` `loop()`, from `habit.cpp` |
+| Smart full refreshes | the ghosting clean-up waits for a moment the model predicts nobody is looking (NONE class likely) | `refresh_manager.cpp` asks `habit.cpp` |
+| Room-climate alerts | running average and change rate of SHT40 readings: humidity ≥ 70 % for 2 h → "open a window"; temperature down 4 °C in 20 min → "window open?" | new `src/core/climate.cpp`, notice through `System::showNotice()` |
+| Battery forecast | daily drain from /battery.csv, regressed on Wi-Fi minutes and refreshes → "empty on Thursday at today's pace"; flags firmware that drains faster | new `src/core/battery_model.cpp`, shown in Weather Indoor or the settings page |
+| Prefetch | when Weather or Calendar is predicted, sync 5 min before instead of waiting for the 30-min cycle | `net.cpp` sync schedule, from `habit.cpp` |
+
+**Steps**
+
+- [ ] 7.1 IMU driver and placement detection; log placement and raw snap spikes for two weeks.
+- [ ] 7.2 Flip and tap gestures; wake on pick-up once GPIO7 is confirmed on the schematic.
+- [ ] 7.3 Room-climate alerts from the SHT40.
+- [ ] 7.4 Battery forecast from /battery.csv.
+- [ ] 7.5 Wi-Fi fingerprints and place clusters; check they separate the rooms the Sticky is used in.
+- [ ] 7.6 Habit log and model, collecting only; nothing changes for the user. Replay the log in tests.
+- [ ] 7.7 Learned sleep timeout per placement, from the logged session lengths.
+- [ ] 7.8 Suggestions: button 2 focuses the predicted app; accept/reject updates the trust scores.
+- [ ] 7.9 Prefetch and smart full refreshes from the predictions.
+- [ ] 7.10 Automatic launch for approved rules, with undo, cooldowns and quiet hours.
+
+Done when: the habit engine adds no wake-ups or refreshes of its own (checked in /battery.csv), the
+predicted app is right more often than "most recent app" on a month of real logs, approved rules
+are undone less than 1 time in 10, and gestures, alerts and the forecast work for a week without a
+false alarm a day.
 
 ### Later
 Landscape layouts, runtime apps, OTA updates.
