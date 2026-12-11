@@ -9,6 +9,28 @@ issues.** It runs on the Sticky: Wi-Fi settings and content pages, weather, an I
 battery log, light and deep sleep. Reader shows EPUB books added on the content page; Games has
 Chess, 2048 and six of Simon Tatham's puzzles (Sudoku, Mines, Pattern, Light Up, Bridges, Net).
 
+## Screenshots
+
+From the browser simulator, which runs the same code as the device. Every app starts with a list
+of designs (top), and a tap opens one full screen (bottom). The last two are the dock (button 2)
+and the sleeping screen: the pill shows a moon and when the Sticky fell asleep.
+
+![All apps](docs/images/screens/overview-apps.png)
+
+![Apps opened](docs/images/screens/overview-open.png)
+
+Single screens are in [docs/images/screens](docs/images/screens).
+
+## Design
+
+The first design canvas (made before the code), portrait as the Sticky is held, and the early
+landscape explorations. Single screens are in [docs/images/design](docs/images/design). Sample
+photos are left out of the renders.
+
+![Design, portrait](docs/images/design/overview-portrait.png)
+
+![Design explorations, landscape](docs/images/design/overview-landscape.png)
+
 ## Browser simulator
 
 The same C++ core, compiled to WebAssembly, in a page that plays back every refresh like an
