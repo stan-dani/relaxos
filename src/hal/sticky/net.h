@@ -38,7 +38,13 @@ void openWeb();
 bool webOpen();
 bool connected();
 int syncs();                 // syncs done since start
-bool timeSynced();           // the clock was set from the internet since start
+bool timeSynced();  // an internet time arrived since Wi-Fi last joined
+// Deep-sleep clock drift: noteSleep() as deep sleep begins, applyDrift() first thing on a wake
+// (it corrects the time by the rate learnt from earlier syncs). takeSyncError: after a sync, how
+// far the clock was off (ms, + = it was behind) and the learnt rate (ppm).
+void noteSleep();
+void applyDrift();
+bool takeSyncError(int32_t& ms, int32_t& ppm);           // the clock was set from the internet since start
 void setLowBattery(bool low);  // below 15%: sync every 2 hours instead of 30 minutes
 bool online();
 // Local time from the internet clock; false until it has synced once.

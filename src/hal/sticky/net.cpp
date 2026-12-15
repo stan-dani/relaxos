@@ -10,6 +10,8 @@
 #include <WiFi.h>
 #include <time.h>
 #include <esp_sntp.h>
+#include <esp_timer.h>
+#include <sys/time.h>
 #include "settings_page.h"
 #include "content_page.h"
 #include "storage.h"
@@ -34,6 +36,40 @@ DNSServer gDns;
 HardwareSerial* gLog = nullptr;
 System* gSystem = nullptr;
 bool gFsOk = false, gApOn = false, gServerOn = false, gConnected = false, gTimeStarted = false;
+
+// The clock in deep sleep runs on the chip's slow RC oscillator, which drifts (15 Dec: badly). Each
+// internet time sync measures how far it was off over the time spent asleep, learns the rate, and
+// every wake corrects the time by it. Kept in RTC memory, which deep sleep keeps.
+RTC_DATA_ATTR int64_t rSleepAtUs = 0;  // the time when deep sleep began
+RTC_DATA_ATTR int64_t rSleptUs = 0;    // time asleep since the last sync
+RTC_DATA_ATTR int32_t rDriftPpm = 0;   // learnt: + = the clock runs slow while asleep
+int64_t gPredUs = 0, gPredTimer = 0;   // the time at a moment of esp_timer, to judge a sync by
+volatile bool gTimeFresh = false;      // an internet time arrived since Wi-Fi joined
+volatile int32_t gSyncErrMs = 0;
+volatile bool gSyncErrNew = false;
+uint32_t gTimeWaitUntil = 0;           // Wi-Fi stays on until the time arrives, or this
+int64_t nowUs() {
+    timeval tv;
+    gettimeofday(&tv, nullptr);
+    return (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
+}
+void notePrediction() { gPredUs = nowUs(); gPredTimer = esp_timer_get_time(); }
+void onTimeSync(timeval* tv) {
+    int64_t got = (int64_t)tv->tv_sec * 1000000 + tv->tv_usec;
+    if (gPredUs > 1700000000LL * 1000000) {
+        int64_t err = got - (gPredUs + (esp_timer_get_time() - gPredTimer));
+        if (rSleptUs > 20LL * 60 * 1000000) {  // enough sleep to judge the rate by
+            int64_t ppm = (int64_t)rDriftPpm + err * 1000000 / rSleptUs;
+            rDriftPpm = (int32_t)(ppm > 80000 ? 80000 : ppm < -80000 ? -80000 : ppm);
+        }
+        gSyncErrMs = (int32_t)(err / 1000);
+        gSyncErrNew = true;
+    }
+    rSleptUs = 0;
+    gTimeFresh = true;
+    gPredUs = got;
+    gPredTimer = esp_timer_get_time();
+}
 uint32_t gJoinStarted = 0;
 // Wi-Fi only when needed (phase 5): on for the sync every 30 min and for 3 min after the Sticky or
 // its web page is used; off otherwise, so the chip can sleep.
@@ -507,7 +543,27 @@ void openWeb() {
 bool busy() { return gApOn || gSyncing || webOpen(); }
 bool connected() { return gConnected; }
 int syncs() { return gSyncs; }
-bool timeSynced() { return sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED; }
+bool timeSynced() { return gTimeFresh; }
+void noteSleep() { rSleepAtUs = nowUs(); }
+void applyDrift() {
+    if (rSleepAtUs <= 0) return;
+    int64_t now = nowUs(), slept = now - rSleepAtUs;
+    rSleepAtUs = 0;
+    if (slept <= 0) return;
+    rSleptUs += slept;
+    if (rDriftPpm && now > 1700000000LL * 1000000) {
+        int64_t t = now + slept * rDriftPpm / 1000000;
+        timeval tv = {(time_t)(t / 1000000), (suseconds_t)(t % 1000000)};
+        settimeofday(&tv, nullptr);
+    }
+}
+bool takeSyncError(int32_t& ms, int32_t& ppm) {
+    if (!gSyncErrNew) return false;
+    gSyncErrNew = false;
+    ms = gSyncErrMs;
+    ppm = rDriftPpm;
+    return true;
+}
 void setLowBattery(bool low) { gLowBattery = low; }
 
 Settings& settings() { return gSettings; }
@@ -526,6 +582,7 @@ bool online() { return gConnected; }
 void begin(System& system, HardwareSerial& log, bool radio) {
     gLog = &log;
     gSystem = &system;
+    notePrediction();  // after applyDrift: a sync is judged against the time from here on
     gFsOk = LittleFS.begin(true);  // format on first use
     log.printf("[net] storage: %s\n", gFsOk ? "ok" : "FAILED");
     loadSettings();
@@ -568,9 +625,15 @@ void loop(System& system) {
             snprintf(addr, 24, "%s", ip.c_str());
             system.appDataChanged("Clock");
         }
+        // Internet time on every join (the clock drifts in deep sleep); Wi-Fi stays on for it.
+        gTimeFresh = false;
+        gTimeWaitUntil = millis() + 20000;
         if (!gTimeStarted) {
+            sntp_set_time_sync_notification_cb(onTimeSync);
             configTzTime(gSettings.tz.c_str(), "pool.ntp.org", "time.google.com");
             gTimeStarted = true;
+        } else {
+            sntp_restart();
         }
         MDNS.begin("relaxos");
         MDNS.addService("http", "tcp", 80);
@@ -613,7 +676,9 @@ void loop(System& system) {
 
     // Nothing to do: Wi-Fi off, so the chip can sleep.
     bool saving = store().listsDirty || store().notesDirty;
-    if (gRadioOn && gConnected && !gApOn && !saving && !syncDue && (int32_t)(millis() - gAwakeUntil) > 0) radioOff();
+    bool timeWait = !gTimeFresh && (int32_t)(millis() - gTimeWaitUntil) < 0;
+    if (gRadioOn && gConnected && !gApOn && !saving && !syncDue && !timeWait && (int32_t)(millis() - gAwakeUntil) > 0)
+        radioOff();
 }
 
 bool localTime(Time& out) {

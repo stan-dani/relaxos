@@ -349,6 +349,16 @@ bool gTimerWake = false;
 char gWebLine[64] = "Web pages";  // this start is a timer wake: redraw, then straight back to sleep
 bool gSleepNow = false;  // button 2 was held: sleep as soon as it is let go
 
+// After an internet time sync: how far the clock was off, in the serial and battery logs.
+void logTimeSync() {
+    int32_t ms, ppm;
+    if (!net::takeSyncError(ms, ppm)) return;
+    gLog.printf("[time] synced: the clock was %+.1f s off; deep-sleep drift now %ld ppm\n", ms / 1000.0, (long)ppm);
+    char ev[48];
+    snprintf(ev, sizeof ev, "time %+lds %ldppm", (long)(ms / 1000), (long)ppm);
+    logBattery(ev);
+}
+
 void deepSleep() {
     gSleepStage = 1;
     Time t = now();
@@ -360,6 +370,7 @@ void deepSleep() {
     if (!gSystem.sleepBanner())  // (a timer wake already shows it) the pill: asleep since
         StatusPill::formatAsleep(gBanner, t);
     gSystem.setOnline(false);  // Wi-Fi goes off below: the pill should not show it as on
+    gSystem.setInfoBanner(nullptr);  // the bottom line too (15 Dec: it stayed when sleep came by button)
     gSystem.setSleepBanner(gBanner, timeLive);
     uint32_t drawStart = millis();
     gSystem.step();
@@ -410,6 +421,7 @@ void deepSleep() {
     gpio_hold_en((gpio_num_t)PIN_POWER_LOCK);
     gpio_deep_sleep_hold_en();
     gSleepStage = 7;  // asleep: a reset from here on happened during deep sleep
+    net::noteSleep();
     esp_deep_sleep_start();
 }
 
@@ -490,11 +502,12 @@ void timerWake() {
     }
     if (syncData || syncTime) {  // Wi-Fi: wait for the sync (at most 20 s)
         uint32_t t0 = millis();
-        while (millis() - t0 < 20000 && (syncData ? net::syncs() == 0 : !net::timeSynced())) {
+        while (millis() - t0 < 20000 && ((syncData && net::syncs() == 0) || !net::timeSynced())) {
             net::loop(gSystem);
             delay(20);
         }
     }
+    logTimeSync();
     Time t = now();
     if (gTimeLive && t.hour == gShownTime.hour && t.minute == gShownTime.minute && t.second > 45) {
         delay((60 - t.second) * 1000 + 100);  // woke a little early: wait for the new minute
@@ -528,6 +541,7 @@ void setup() {
     // USB cable being plugged in, which wakes the chip with another cause (10 Dec).
     int wakeCause = (int)esp_sleep_get_wakeup_cause();
     bool wokeFromSleep = esp_reset_reason() == ESP_RST_DEEPSLEEP || wakeCause == ESP_SLEEP_WAKEUP_EXT1;
+    if (wokeFromSleep) net::applyDrift();  // before anything reads the time
     gLog.printf("[relaxos] start: %s (reset reason %d, wake cause %d)\n",
                 wokeFromSleep ? "woken from deep sleep" : "power on or reset", (int)esp_reset_reason(), wakeCause);
     for (int pin : kButtonPins) rtc_gpio_deinit((gpio_num_t)pin);  // back to normal GPIOs
@@ -606,6 +620,7 @@ void loop() {
     pollButtons(ms);
     pollTouch(ms);
     net::loop(gSystem);
+    logTimeSync();
     gSystem.tick(ms);
     if (ms - lastSecond >= 1000) { lastSecond = ms; gSystem.setTime(now()); }
     if (ms - lastBattery >= 60000) {
