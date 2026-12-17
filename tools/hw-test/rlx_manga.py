@@ -153,13 +153,16 @@ def cover_bits(img):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('source', help='a .cbz/.zip of page images, or a folder of them')
+    ap.add_argument('source', nargs='+', help='a .cbz/.zip of page images, or a folder of them')
     ap.add_argument('--out', default='.', help='folder to write to (default: here)')
     ap.add_argument('--title', help='default: the file name')
     ap.add_argument('--author', default='')
     ap.add_argument('--ltr', action='store_true', help='read left to right (western comics); manga is right to left')
     ap.add_argument('--no-split', action='store_true', help='do not split two-page spreads')
     args = ap.parse_args()
+    args.source = ' '.join(args.source)  # a name with spaces typed without quotes
+    if not os.path.exists(args.source):
+        sys.exit('Not found: ' + args.source)
 
     rtl = not args.ltr
     title = args.title or re.sub(r'[_]+', ' ', os.path.splitext(os.path.basename(args.source.rstrip('/')))[0])
