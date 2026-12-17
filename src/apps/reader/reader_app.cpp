@@ -67,8 +67,8 @@ void drawCover(Canvas& c, int x, int y, int w, int h, int labelH, const char* ti
     char buf[64];
     c.text(af, px + pad, y + h - 3 - pad, fit(af, author, pw - 2 * pad, buf, sizeof buf), kInk);
 }
-// A side cover: drawn flat into the scratch canvas, then onto the screen turned in towards the
-// middle.
+// A side cover: drawn flat into the scratch canvas, then onto the screen turned on its inner edge,
+// the outer edge nearer (design D).
 void drawSide(Canvas& c, Canvas& img, int book, const char* title, const char* author, bool left) {
     img.setClip(Rect(0, 0, kSideW, kSideH));
     img.fillRect(Rect(0, 0, kSideW, kSideH), kPaper);
@@ -78,12 +78,13 @@ void drawSide(Canvas& c, Canvas& img, int book, const char* title, const char* a
     int lastX = -100000;
     for (int i = 0; i < kSideW * 2; i++) {
         float d = i * 0.5f;  // px from the hinge, on the cover
-        float f = kDistance / (kDistance + d * kTurnSin);
+        // The outer edge comes towards the eye (design D): it grows, the hinge keeps its size.
+        float f = kDistance / (kDistance - d * kTurnSin);
         float dx = d * kTurnCos * f;
         int x = left ? (int)(kLeftHinge - dx + 0.5f) : (int)(kRightHinge + dx + 0.5f);
         if (x == lastX) continue;
         lastX = x;
-        if (x < 0 || x >= kScreenW) continue;
+        if (x < 0 || x >= kScreenW) break;  // the rest is off the screen
         int u = left ? kSideW - 1 - (int)d : (int)d;
         float hh = kSideH * f, top = cy - hh / 2;
         for (int y = (int)top; y < (int)(top + hh); y++) {

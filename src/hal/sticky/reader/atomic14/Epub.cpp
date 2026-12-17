@@ -188,8 +188,10 @@ bool Epub::parse_toc_ncx_file(ZipFile &zip)
   // the ncx file should have been specified in the content.opf file
   if (m_toc_ncx_item.empty())
   {
-    ESP_LOGE(TAG, "No ncx file specified");
-    return false;
+    // RelaxOS: EPUB 3 books often have no NCX (their contents are in nav.xhtml); the table of
+    // contents is optional, the spine is what the Reader needs.
+    ESP_LOGW(TAG, "No ncx file specified");
+    return true;
   }
   ESP_LOGI(TAG, "toc path: %s\n", m_toc_ncx_item.c_str());
 
