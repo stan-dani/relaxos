@@ -1,12 +1,15 @@
 # RelaxOS
 
 A calm, e-ink-first operating system for the Seeed reTerminal Sticky (ESP32-S3, 3.97" 800×480
-touch e-paper). Eight apps (Clock, Photos, Notes, To-do, Calendar, Weather, Reader, Games) share
-one pattern: a list of designs, then one design full screen. See [docs/PLAN.md](docs/PLAN.md).
+touch e-paper). Nine apps: **Wall** (your own pages of widgets from the other apps), Clock,
+Photos, Notes, To-do, Calendar, Weather, Reader and Games. Most share one pattern: a list of
+designs, then one design full screen. See [docs/PLAN.md](docs/PLAN.md).
 
 **Status: phases 0–4 done, phase 5 (power and polish) in progress; open work is in the GitHub
 issues.** It runs on the Sticky: Wi-Fi settings and content pages, weather, an ICS calendar, a
-battery log, light and deep sleep. Reader shows EPUB books added on the content page; Games has
+battery log, light and deep sleep. Walls are laid out in the browser (`/wall` on the Sticky).
+Reader shows EPUB books (memory card or internal) on a cover carousel with each book's own cover
+in black and white; add books on the content page or with `bash setup-mac.sh books <address>`. Games has
 Chess, 2048 and six of Simon Tatham's puzzles (Sudoku, Mines, Pattern, Light Up, Bridges, Net).
 
 ## Screenshots
@@ -18,6 +21,10 @@ and the sleeping screen: the pill shows a moon and when the Sticky fell asleep.
 ![All apps](docs/images/screens/overview-apps.png)
 
 ![Apps opened](docs/images/screens/overview-open.png)
+
+The Wall (Morning, Reading and Calm walls) and the Reader's shelf:
+
+![Wall and Reader](docs/images/screens/overview-wall-reader.png)
 
 Single screens are in [docs/images/screens](docs/images/screens).
 
@@ -74,7 +81,7 @@ src/core/       types, float math, text helpers (no STL, no heap)
 src/hal/        DisplayDriver interface; web/ = simulator exports, sticky/ = device (phase 0 stub)
 src/gfx/        canvas renderer, bitmap fonts, line icons
 src/os/         System, InputManager, RefreshManager, GalleryApp, dock, status pill
-src/apps/       the eight apps (reader/ = Reader; games/ = Chess, 2048, tatham/ puzzles)
+src/apps/       the nine apps (wall/ = Wall) (reader/ = Reader; games/ = Chess, 2048, tatham/ puzzles)
 src/hal/sticky/reader/  EPUB books on the Sticky; atomic14/ = the book engine (see Credits)
 tools/          font generator, wasm inliner, headless snapshot
 web/            simulator page
