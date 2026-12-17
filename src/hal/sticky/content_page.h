@@ -51,7 +51,7 @@ button.primary{background:#111;color:#fff}button.small{padding:4px 10px}
 <section id="books"><h2>Books</h2><p id="bookFree"></p><div id="bookList"></div>
 <h2 style="margin-top:18px">Add a book</h2>
 <p>EPUB files without copy protection, for example from Project Gutenberg or Standard Ebooks.</p>
-<input type="file" id="bookFile" accept=".epub,application/epub+zip">
+<input type="file" id="bookFile" accept=".epub,.rlx,application/epub+zip">
 <div class="bar"><button class="primary" onclick="addBook()">Upload to the Sticky</button></div>
 </section>
 </main>
@@ -109,10 +109,10 @@ async function upload(){
 async function loadBooks(){
  const b=await (await fetch('/api/books')).json();
  $('bookFree').textContent=b.card?'Books are on the memory card: '+Math.round(b.free/1048576)+' MB free.':Math.round(b.free/1024)+' KB free on the Sticky (shared with photos). Put a memory card in for more books.';
- $('bookList').innerHTML=b.books.map(k=>`<div class="card row"><span style="flex:1">${esc(k.name.replace(/\.epub$/,'').replace(/_/g,' '))} · ${Math.round(k.size/1024)} KB</span><button class="small" onclick="delBook('${encodeURIComponent(k.name)}')">Delete</button></div>`).join('')||'<p>No books yet.</p>';
+ $('bookList').innerHTML=b.books.map(k=>`<div class="card row"><span style="flex:1">${esc(k.name.replace(/\.(epub|rlx)$/,'').replace(/_/g,' '))} · ${Math.round(k.size/1024)} KB</span><button class="small" onclick="delBook('${encodeURIComponent(k.name)}')">Delete</button></div>`).join('')||'<p>No books yet.</p>';
 }
 async function addBook(){
- const f=$('bookFile').files[0];if(!f)return msg('Pick an .epub file first.');
+ const f=$('bookFile').files[0];if(!f)return msg('Pick an .epub or .rlx file first.');
  msg('Uploading '+f.name+'…');
  const fd=new FormData();fd.append('file',f,f.name);
  const r=await fetch('/api/book',{method:'POST',body:fd});

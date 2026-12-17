@@ -41,6 +41,9 @@ public:
     // Author, chapters, progress and dates, for the carousel (the author may need the book opened
     // once; it is remembered after that).
     virtual void info(int book, BookInfo& out) { out = BookInfo(); out.chapters = sections(book); }
+    // A manga: its pages are pictures that fill the screen below the status pill (no page footer);
+    // sections are the comic's pages, a section's pages its panels.
+    virtual bool fullScreen(int book) { (void)book; return false; }
     // The book's own cover picture (black and white), scaled into the rectangle. False when the
     // book has none: the Reader then draws a pattern cover.
     virtual bool drawCover(int book, Canvas& c, int x, int y, int w, int h) {

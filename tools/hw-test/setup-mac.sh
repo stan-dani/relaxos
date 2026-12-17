@@ -8,8 +8,10 @@
 #                or: bash setup-mac.sh screen   (the short screen check: orientation and grey)
 #                or: bash setup-mac.sh os       (RelaxOS itself, from the relaxos folder)
 #                or: bash setup-mac.sh log      (only show RelaxOS's log: no build, no flashing)
-#                or: bash setup-mac.sh books IP (send the EPUBs in ./books to the Sticky over Wi-Fi:
+#                or: bash setup-mac.sh books IP (send the books in ./books to the Sticky over Wi-Fi:
 #                                                tap the pill first, IP is on its bottom line)
+#                or: bash setup-mac.sh manga FILE [--ltr] (turn a .cbz/.zip or folder of pages into
+#                                                a .rlx manga in ./books, panel by panel)
 #   3. Follow the prompts on the Sticky's screen and in Terminal.
 set -euo pipefail
 
@@ -24,11 +26,31 @@ if [ "${1:-}" = "books" ]; then
     fi
     IP="${IP#http://}"; IP="${IP%/}"
     shopt -s nullglob
-    for f in "$HERE"/books/*.epub; do
+    for f in "$HERE"/books/*.epub "$HERE"/books/*.rlx; do
         printf 'Sending %s ... ' "$(basename "$f")"
-        curl -sS -m 120 -F "file=@$f;type=application/epub+zip" "http://$IP/api/book" && echo
+        curl -sS -m 600 -F "file=@$f;type=application/octet-stream" "http://$IP/api/book" && echo
     done
     echo "Done. Open the Reader on the Sticky."
+    exit 0
+fi
+# Manga: cut each page into its panels for the small screen (needs Python 3, which macOS offers to install).
+if [ "${1:-}" = "manga" ]; then
+    shift
+    if [ -z "${1:-}" ]; then
+        echo "Usage: bash setup-mac.sh manga <book.cbz | book.zip | folder of pages> [--ltr] [--title T] [--author A]"
+        echo "Manga reads right to left; add --ltr for western comics."
+        exit 1
+    fi
+    VENV="$HERE/.tools/manga-venv"
+    if [ ! -x "$VENV/bin/python3" ]; then
+        echo "First time: installing Pillow and numpy into $VENV ..."
+        mkdir -p "$HERE/.tools"
+        python3 -m venv "$VENV"
+        "$VENV/bin/pip" install -q --upgrade pip pillow numpy
+    fi
+    mkdir -p "$HERE/books"
+    "$VENV/bin/python3" "$HERE/rlx_manga.py" "$@" --out "$HERE/books"
+    echo "Done. Put the .rlx in the card's books folder, or send it: bash setup-mac.sh books <IP>"
     exit 0
 fi
 TOOLS="$HERE/.tools"

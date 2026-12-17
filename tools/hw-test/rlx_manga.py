@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Turn a manga or comic (CBZ/ZIP, or a folder of images) into a RelaxOS .rlx book.
+
+A whole page is unreadable on the Sticky's 3.97" screen, so each page is cut into its panels
+(white gutters, recursive X-Y cut), put in reading order (right to left for manga), scaled to fill
+the screen below the status pill (480 x 740) and made black and white for e-paper. Big panels are
+split in two. The Sticky only has to show the result: no image work there.
+
+    python3 rlx_manga.py Black_Jack_01.cbz --out ../books
+    python3 rlx_manga.py my_comic_folder --ltr --title "My comic" --author "Someone"
+
+Writes one file, <Title>.rlx: the panels, the title and author, and the cover for the shelf.
+Needs Pillow and numpy.
+"""
+import argparse, io, os, re, struct, sys, zipfile
+import numpy as np
+from PIL import Image, ImageOps
+
+W, H = 480, 740            # a panel on the Sticky (the status pill is above it)
+COV_W, COV_H = 274, 414    # the shelf's large cover, inside its border
+IMAGE_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp')
+
+
+def natural(s):
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', s)]
+
+
+def load_pages(src):
+    """The page images, in order."""
+    if os.path.isdir(src):
+        names = sorted((n for n in os.listdir(src) if n.lower().endswith(IMAGE_EXT)), key=natural)
+        return [Image.open(os.path.join(src, n)) for n in names]
+    with zipfile.ZipFile(src) as z:
+        names = sorted((n for n in z.namelist() if n.lower().endswith(IMAGE_EXT) and not n.startswith('__MACOSX')),
+                       key=natural)
+        return [Image.open(io.BytesIO(z.read(n))) for n in names]
+
+
+def gray(img):
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ('RGBA', 'LA', 'P'):
+        bg = Image.new('RGB', img.size, 'white')
+        img = img.convert('RGBA')
+        bg.paste(img, mask=img.split()[-1])
+        img = bg
+    return img.convert('L')
+
+
+def ink_mask(a):
+    return a < 200  # dark enough to be drawing, not paper
+
+
+def trim(a, box):
+    """The box shrunk to the ink inside it (None if it is empty)."""
+    x0, y0, x1, y1 = box
+    m = ink_mask(a[y0:y1, x0:x1])
+    rows, cols = np.where(m.any(axis=1))[0], np.where(m.any(axis=0))[0]
+    if len(rows) == 0:
+        return None
+    return (x0 + cols[0], y0 + rows[0], x0 + cols[-1] + 1, y0 + rows[-1] + 1)
+
+
+def gutters(profile, min_gap):
+    """Runs of empty lines at least min_gap long: (start, end) pairs, not touching the edges."""
+    out, start = [], None
+    for i, empty in enumerate(profile):
+        if empty and start is None:
+            start = i
+        elif not empty and start is not None:
+            if i - start >= min_gap and start > 0:
+                out.append((start, i))
+            start = None
+    return out
+
+
+def cut(a, box, page_w, page_h, rtl, depth=0):
+    """Recursive X-Y cut along white gutters. Returns panel boxes in reading order."""
+    box = trim(a, box)
+    if box is None:
+        return []
+    x0, y0, x1, y1 = box
+    if depth > 6:
+        return [box]
+    m = ink_mask(a[y0:y1, x0:x1])
+    gap = max(4, int(min(page_w, page_h) * 0.008))
+    # A line is a gutter if (almost) no ink crosses it.
+    row_empty = m.mean(axis=1) < 0.004
+    col_empty = m.mean(axis=0) < 0.004
+    rows = gutters(row_empty, gap)
+    if rows:  # top to bottom first
+        cuts = [y0] + [y0 + (s + e) // 2 for s, e in rows] + [y1]
+        parts = [(x0, cuts[i], x1, cuts[i + 1]) for i in range(len(cuts) - 1)]
+        return [p for part in parts for p in cut(a, part, page_w, page_h, rtl, depth + 1)]
+    cols = gutters(col_empty, gap)
+    if cols:
+        cuts = [x0] + [x0 + (s + e) // 2 for s, e in cols] + [x1]
+        parts = [(cuts[i], y0, cuts[i + 1], y1) for i in range(len(cuts) - 1)]
+        if rtl:
+            parts.reverse()  # manga: the right-hand panel comes first
+        return [p for part in parts for p in cut(a, part, page_w, page_h, rtl, depth + 1)]
+    return [box]
+
+
+def panels_of(img, rtl):
+    """The panels of one page, in reading order; small bits (page numbers, specks) are dropped."""
+    a = np.asarray(img)
+    h, w = a.shape
+    boxes = cut(a, (0, 0, w, h), w, h, rtl)
+    min_side = 0.06 * min(w, h)
+    keep = [b for b in boxes if (b[2] - b[0]) >= min_side and (b[3] - b[1]) >= min_side]
+    return keep or ([trim(a, (0, 0, w, h))] if trim(a, (0, 0, w, h)) else [])
+
+
+def fit_parts(box, rtl):
+    """Splits a panel that would be shown too small into two halves (with a little overlap)."""
+    x0, y0, x1, y1 = box
+    bw, bh = x1 - x0, y1 - y0
+    s = min(W / bw, H / bh)
+    if s >= 0.5:
+        return [box]
+    if bh >= bw:  # tall: top and bottom
+        mid, ov = y0 + bh // 2, bh // 12
+        return [(x0, y0, x1, mid + ov), (x0, mid - ov, x1, y1)]
+    mid, ov = x0 + bw // 2, bw // 12
+    halves = [(x0, y0, mid + ov, y1), (mid - ov, y0, x1, y1)]
+    return halves[::-1] if rtl else halves
+
+
+def to_bits(img, w, h):
+    """Fits img into w x h on white, adds contrast, dithers to black and white: packed 1-bit rows."""
+    s = min(w / img.width, h / img.height)
+    nw, nh = max(1, round(img.width * s)), max(1, round(img.height * s))
+    small = img.resize((nw, nh), Image.LANCZOS)
+    canvas = Image.new('L', (w, h), 255)
+    canvas.paste(small, ((w - nw) // 2, (h - nh) // 2))
+    # Line art stays crisp; light screentones become dots rather than mush.
+    canvas = canvas.point(lambda v: 0 if v < 40 else 255 if v > 225 else int((v - 40) * 255 / 185))
+    bw = canvas.convert('1')  # Floyd-Steinberg
+    a = ~np.asarray(bw, dtype=bool)  # True = black
+    return np.packbits(a, axis=1).tobytes()
+
+
+def cover_bits(img):
+    """The shelf cover: fill COV_W x COV_H (crop the longer side), dithered."""
+    s = max(COV_W / img.width, COV_H / img.height)
+    big = img.resize((max(COV_W, round(img.width * s)), max(COV_H, round(img.height * s))), Image.LANCZOS)
+    left, top = (big.width - COV_W) // 2, (big.height - COV_H) // 2
+    c = big.crop((left, top, left + COV_W, top + COV_H))
+    c = c.point(lambda v: max(0, min(255, int((v - 128) * 1.25 + 140))))
+    a = ~np.asarray(c.convert('1'), dtype=bool)
+    return np.packbits(a, axis=1).tobytes()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('source', help='a .cbz/.zip of page images, or a folder of them')
+    ap.add_argument('--out', default='.', help='folder to write to (default: here)')
+    ap.add_argument('--title', help='default: the file name')
+    ap.add_argument('--author', default='')
+    ap.add_argument('--ltr', action='store_true', help='read left to right (western comics); manga is right to left')
+    ap.add_argument('--no-split', action='store_true', help='do not split two-page spreads')
+    args = ap.parse_args()
+
+    rtl = not args.ltr
+    title = args.title or re.sub(r'[_]+', ' ', os.path.splitext(os.path.basename(args.source.rstrip('/')))[0])
+    safe = re.sub(r'[^A-Za-z0-9.-]+', '_', title).strip('_')[:40] or 'Manga'
+    pages = load_pages(args.source)
+    if not pages:
+        sys.exit('No images found in ' + args.source)
+
+    os.makedirs(args.out, exist_ok=True)
+    table, blobs, cover = [], [], None
+    for n, page in enumerate(pages):
+        g = gray(page)
+        if cover is None:
+            cover = cover_bits(g)
+        halves = [g]
+        if not args.no_split and g.width > g.height * 1.15:  # a two-page spread
+            l, r = g.crop((0, 0, g.width // 2, g.height)), g.crop((g.width // 2, 0, g.width, g.height))
+            halves = [r, l] if rtl else [l, r]
+        for half in halves:
+            boxes = [p for b in panels_of(half, rtl) for p in fit_parts(b, rtl)]
+            if n == 0 and len(boxes) > 1:  # the cover is one picture, not panels
+                boxes = [trim(np.asarray(half), (0, 0, half.width, half.height))]
+            first = len(blobs)
+            for b in boxes:
+                blobs.append(to_bits(half.crop(b), W, H))
+            table.append((first, len(boxes)))
+        print(f'\rpage {n + 1}/{len(pages)}: {len(blobs)} panels', end='', flush=True)
+    print()
+
+    rlx = os.path.join(args.out, safe + '.rlx')
+    # One file: the panels, then the title, author and shelf cover (the Sticky makes its
+    # .meta and .cov from these the first time it opens the manga).
+    head = 16 + 4 * len(table)
+    extras = head + len(blobs) * len(blobs[0])
+    clean = lambda s: s.replace('\n', ' ').replace('\r', ' ')
+    with open(rlx, 'wb') as f:
+        f.write(b'RLX1' + struct.pack('<HHHHI', len(table), len(blobs), W, H, extras))
+        for first, count in table:
+            f.write(struct.pack('<HH', first, count))
+        for b in blobs:
+            f.write(b)
+        text = f'{clean(title)}\n{clean(args.author)}\n'.encode('utf-8')
+        f.write(struct.pack('<H', len(text)) + text)
+        f.write(b'RCV1' + struct.pack('<HH', COV_W, COV_H) + cover)
+    size = os.path.getsize(rlx)
+    print(f'{rlx}: {len(table)} pages, {len(blobs)} panels, {size / 1e6:.1f} MB')
+
+
+if __name__ == '__main__':
+    main()

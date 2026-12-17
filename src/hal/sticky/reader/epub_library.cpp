@@ -144,9 +144,11 @@ public:
             String n = f.name();
             int slash = n.lastIndexOf('/');
             if (slash >= 0) n = n.substring(slash + 1);
-            if (!n.endsWith(".epub")) continue;
+            bool manga = n.endsWith(".rlx");  // a manga made by tools/manga (panels, ready to show)
+            if (!n.endsWith(".epub") && !manga) continue;
             names_[count_] = n;
-            String t = n.substring(0, n.length() - 5);
+            manga_[count_] = manga;
+            String t = stem(n);
             t.replace('_', ' ');
             titles_[count_] = t;
             authors_[count_] = "";
@@ -163,6 +165,7 @@ public:
                 long d = added_[j]; added_[j] = added_[j - 1]; added_[j - 1] = d;
                 int e = chapters_[j]; chapters_[j] = chapters_[j - 1]; chapters_[j - 1] = e;
                 bool m = metaRead_[j]; metaRead_[j] = metaRead_[j - 1]; metaRead_[j - 1] = m;
+                bool g = manga_[j]; manga_[j] = manga_[j - 1]; manga_[j - 1] = g;
             }
     }
     int books() const { return count_; }
@@ -170,9 +173,20 @@ public:
 
     int count() override { return count_; }
     const char* title(int book) override { return book >= 0 && book < count_ ? titles_[book].c_str() : ""; }
-    int sections(int book) override { return open(book) ? epub_->get_spine_items_count() : 0; }
-    int pages(int book, int section) override { return layout(book, section) ? parser_->get_page_count() : 0; }
+    int sections(int book) override {
+        if (!open(book)) return 0;
+        return manga_[book] ? mangaPages_ : epub_->get_spine_items_count();
+    }
+    int pages(int book, int section) override {
+        if (book >= 0 && book < count_ && manga_[book]) {
+            if (!open(book) || section < 0 || section >= mangaPages_) return 0;
+            return mangaTable_[section * 2 + 1];
+        }
+        return layout(book, section) ? parser_->get_page_count() : 0;
+    }
+    bool fullScreen(int book) override { return book >= 0 && book < count_ && manga_[book]; }
     void drawPage(Canvas& c, int book, int section, int page) override {
+        if (book >= 0 && book < count_ && manga_[book]) { drawPanel(c, book, section, page); return; }
         if (!layout(book, section)) return;
         renderer_.canvas = &c;
         parser_->render_page(page, &renderer_, epub_);
@@ -235,9 +249,9 @@ public:
         }
     }
     void forget(const String& name) {  // a deleted book's reading position and details
-        store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".pos");
-        store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".meta");
-        store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".cov");
+        store().remove(String(kDir) + "/" + stem(name) + ".pos");
+        store().remove(String(kDir) + "/" + stem(name) + ".meta");
+        store().remove(String(kDir) + "/" + stem(name) + ".cov");
     }
 
 private:
@@ -250,7 +264,7 @@ private:
     // <book>.meta: the title, author and chapter count, written the first time the book is opened.
     String metaPath(int book) const {
         const String& n = names_[book];
-        return String(kDir) + "/" + n.substring(0, n.length() - 5) + ".meta";
+        return String(kDir) + "/" + stem(n) + ".meta";
     }
     void readMeta(int book) {
         metaRead_[book] = false;
@@ -293,22 +307,89 @@ private:
     }
     String coverPath(int book) const {
         const String& n = names_[book];
-        return String(kDir) + "/" + n.substring(0, n.length() - 5) + ".cov";
+        return String(kDir) + "/" + stem(n) + ".cov";
     }
     String posPath(int book) const {
         const String& n = names_[book];
-        return String(kDir) + "/" + n.substring(0, n.length() - 5) + ".pos";
+        return String(kDir) + "/" + stem(n) + ".pos";
     }
     void close() {
         delete parser_; parser_ = nullptr;
         delete epub_; epub_ = nullptr;
+        mangaPages_ = 0;
         openBook_ = openSection_ = -1;
+    }
+    // A manga (.rlx, from tools/hw-test/rlx_manga.py): "RLX1", pages, panels, width, height (2 bytes
+    // each, little-endian), where the extras start (4 bytes); then per page its first panel and panel count (2 + 2 bytes);
+    // (16 bytes in all); then the panels, 1 bit a pixel, 1 = black, rows from the top.
+    bool openManga(int book) {
+        File f = store().open(String(kDir) + "/" + names_[book], "r");
+        uint8_t h[16];
+        if (!f || f.read(h, 16) != 16 || memcmp(h, "RLX1", 4) != 0) {
+            if (f) f.close();
+            error_ = "Could not open this manga. Convert it again with setup-mac.sh manga.";
+            return false;
+        }
+        mangaPages_ = h[4] | h[5] << 8;
+        mangaW_ = h[8] | h[9] << 8;
+        mangaH_ = h[10] | h[11] << 8;
+        free(mangaTable_);
+        mangaTable_ = (uint16_t*)malloc(sizeof(uint16_t) * 2 * (mangaPages_ ? mangaPages_ : 1));
+        bool ok = mangaTable_ && mangaW_ > 0 && mangaW_ <= kScreenW && mangaH_ > 0 && mangaH_ <= kScreenH &&
+                  f.read((uint8_t*)mangaTable_, 4 * mangaPages_) == (size_t)(4 * mangaPages_);
+        if (ok && !metaRead_[book]) mangaExtras(book, f, h[12] | h[13] << 8 | h[14] << 16 | (uint32_t)h[15] << 24);
+        f.close();
+        if (!ok) { error_ = "This manga file is damaged."; mangaPages_ = 0; return false; }
+        openBook_ = book;
+        return true;
+    }
+    // The extras at the end: title and author (2-byte length, "title\nauthor\n"), then the shelf
+    // cover as a whole .cov file. Written out as this manga's .meta and .cov.
+    void mangaExtras(int book, File& f, uint32_t at) {
+        metaRead_[book] = true;
+        chapters_[book] = mangaPages_;
+        uint8_t n[2];
+        if (!at || !f.seek(at) || f.read(n, 2) != 2) return;
+        int len = n[0] | n[1] << 8;
+        String text;
+        for (int i = 0; i < len && f.available(); i++) text += (char)f.read();
+        int nl = text.indexOf('\n');
+        if (nl > 0) titles_[book] = text.substring(0, nl);
+        authors_[book] = nl >= 0 ? text.substring(nl + 1, text.indexOf('\n', nl + 1) < 0 ? text.length() : text.indexOf('\n', nl + 1)) : "";
+        File m = store().open(metaPath(book), "w");
+        if (m) { m.printf("%s\n%s\n%d\n", titles_[book].c_str(), authors_[book].c_str(), mangaPages_); m.close(); }
+        File c = store().open(coverPath(book), "w");
+        if (!c) return;
+        uint8_t buf[512];
+        size_t got;
+        while ((got = f.read(buf, sizeof buf)) > 0) c.write(buf, got);
+        c.close();
+    }
+    void drawPanel(Canvas& c, int book, int section, int page) {
+        if (!open(book) || section < 0 || section >= mangaPages_ || page < 0 || page >= mangaTable_[section * 2 + 1]) return;
+        int panel = mangaTable_[section * 2] + page, stride = (mangaW_ + 7) / 8;
+        size_t bytes = (size_t)stride * mangaH_;
+        File f = store().open(String(kDir) + "/" + names_[book], "r");
+        if (!f) return;
+        uint8_t* bits = (uint8_t*)malloc(bytes);
+        bool ok = bits && f.seek(16 + 4 * mangaPages_ + (size_t)panel * bytes) && f.read(bits, bytes) == bytes;
+        f.close();
+        if (ok) {  // below the status pill, centred
+            int x0 = (kScreenW - mangaW_) / 2, y0 = kScreenH - mangaH_;
+            for (int y = 0; y < mangaH_; y++) {
+                const uint8_t* row = bits + y * stride;
+                for (int x = 0; x < mangaW_; x++)
+                    c.plot(x0 + x, y0 + y, (row[x >> 3] & (0x80 >> (x & 7))) ? kInk : kPaper);
+            }
+        }
+        free(bits);
     }
     bool open(int book) {
         if (book < 0 || book >= count_) return false;
-        if (book == openBook_ && epub_) return true;
+        if (book == openBook_ && (epub_ || manga_[book])) return true;
         close();
         error_ = nullptr;
+        if (manga_[book]) return openManga(book);
         epub_ = new Epub(std::string(vfs()) + kDir + "/" + names_[book].c_str());
         uint32_t t0 = millis();
         if (!epub_->load()) {
@@ -345,6 +426,10 @@ private:
     long added_[kMaxBooks] = {};
     int chapters_[kMaxBooks] = {};
     bool metaRead_[kMaxBooks] = {};
+    bool manga_[kMaxBooks] = {};
+    uint16_t* mangaTable_ = nullptr;
+    int mangaPages_ = 0, mangaW_ = 0, mangaH_ = 0;
+    static String stem(const String& n) { int dot = n.lastIndexOf('.'); return dot > 0 ? n.substring(0, dot) : n; }
     int count_ = 0;
     Epub* epub_ = nullptr;
     RubbishHtmlParser* parser_ = nullptr;
@@ -387,8 +472,11 @@ String bookPath(const String& uploadName) {
     String n = uploadName;
     int slash = n.lastIndexOf('/');
     if (slash >= 0) n = n.substring(slash + 1);
-    if (!n.endsWith(".epub") && !n.endsWith(".EPUB")) return "";
-    n = n.substring(0, n.length() - 5);
+    String ext;
+    if (n.endsWith(".epub") || n.endsWith(".EPUB")) ext = ".epub";
+    else if (n.endsWith(".rlx")) ext = ".rlx";
+    else return "";
+    n = n.substring(0, n.lastIndexOf('.'));
     String safe;
     for (unsigned i = 0; i < n.length() && safe.length() < 40; i++) {
         char ch = n[i];
@@ -397,11 +485,11 @@ String bookPath(const String& uploadName) {
     }
     while (safe.indexOf("__") >= 0) safe.replace("__", "_");
     if (!safe.length()) safe = "Book";
-    return String(kDir) + "/" + safe + ".epub";
+    return String(kDir) + "/" + safe + ext;
 }
 
 bool remove(const String& name) {
-    if (name.indexOf('/') >= 0 || !name.endsWith(".epub")) return false;
+    if (name.indexOf('/') >= 0 || (!name.endsWith(".epub") && !name.endsWith(".rlx"))) return false;
     bool ok = store().remove(String(kDir) + "/" + name);
     if (ok) gBooks.forget(name);
     refresh();

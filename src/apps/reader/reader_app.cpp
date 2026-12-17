@@ -192,13 +192,15 @@ void ReaderApp::drawShelf(Canvas& c, Context& ctx) {
         p.num(pct).add("%");
         c.text(F15_6, barX + barW + 10, 654, p.c_str(), kInk);
         TextBuf<40> ch;
-        ch.add("Chapter ").num(section + 1);
+        ch.add(lib.fullScreen(i) ? "Page " : "Chapter ").num(section + 1);
         if (info.chapters > 0) ch.add(" of ").num(info.chapters);
         textCentre(c, F15_4, kScreenW / 2, 682, ch.c_str(), kInk);
     } else {
         TextBuf<40> s;
         s.add("Not started");
-        if (info.chapters > 0) s.add(" · ").num(info.chapters).add(info.chapters == 1 ? " chapter" : " chapters");
+        if (info.chapters > 0)
+            s.add(" · ").num(info.chapters).add(lib.fullScreen(i) ? (info.chapters == 1 ? " page" : " pages")
+                                                                  : (info.chapters == 1 ? " chapter" : " chapters"));
         textCentre(c, F15_4, kScreenW / 2, 660, s.c_str(), kInk);
     }
     // A row of facts.
@@ -213,7 +215,7 @@ void ReaderApp::drawShelf(Canvas& c, Context& ctx) {
     dayText(v[0], info.lastRead, today, "Not yet");
     if (info.chapters > 0) v[1].num(info.chapters); else v[1].add("–");
     dayText(v[2], info.added, today, "–");
-    const char* label[3] = {"last read", "chapters", "added"};
+    const char* label[3] = {"last read", lib.fullScreen(i) ? "pages" : "chapters", "added"};
     for (int k = 0; k < 3; k++) {
         int cx = kMargin + k * colW + colW / 2;
         textCentre(c, F17_6, cx, rowY + 26, v[k].c_str(), kInk);
@@ -308,6 +310,14 @@ void ReaderApp::draw(Canvas& c, Context& ctx) {
         for (int s = 1; s < n; s++) if ((pages_ = lib.pages(index_, s)) > 0) { section_ = s; break; }
     }
     if (page_ >= pages_) page_ = pages_ > 0 ? pages_ - 1 : 0;
+    if (lib.fullScreen(index_)) {  // a manga: one panel on the whole screen, where we are on top
+        if (pages_ > 0) lib.drawPage(c, index_, section_, page_);
+        TextBuf<40> where;
+        where.add("Page ").num(section_ + 1).add(" of ").num(lib.sections(index_));
+        if (pages_ > 1) where.add(" · ").num(page_ + 1).add("/").num(pages_);
+        c.text(F15_4, 20, 44, where.c_str(), kInk);
+        return;
+    }
     if (pages_ > 0) {
         lib.drawPage(c, index_, section_, page_);
     } else {

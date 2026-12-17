@@ -472,7 +472,7 @@ void startServer() {
         []() {  // after the upload
             logRequest();
             if (!gBookPath.length()) {
-                gServer.send(400, "text/plain", "Only .epub files can be added.");
+                gServer.send(400, "text/plain", "Only .epub books and .rlx manga can be added.");
             } else if (!gBookOk) {
                 reader::files().remove(gBookPath);
                 gServer.send(400, "text/plain", "Not enough space: delete a book first (or put a memory card in the Sticky).");
