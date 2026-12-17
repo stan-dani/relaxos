@@ -25,6 +25,7 @@ class Epub
 private:
   // the title read from the EPUB meta data
   std::string m_title;
+  std::string m_author;  // RelaxOS
   // the cover image
   std::string m_cover_image_item;
   // the ncx file
@@ -50,6 +51,7 @@ public:
 
   const std::string &get_path() const { return m_path; }
   const std::string &get_title();
+  const std::string &get_author() { return m_author; }  // RelaxOS
   const std::string &get_cover_image_item();
   uint8_t *get_item_contents(const std::string &item_href, size_t *size = nullptr);
 

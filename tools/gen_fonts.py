@@ -43,6 +43,7 @@ FONTS = [
     ('B22_I', 22, 'LI', BOOK),            #   italic
     ('B22_B', 22, 'LB', BOOK),            #   bold
     ('B22_BI', 22, 'LBI', BOOK),          #   bold italic
+    ('L28_B', 28, 'LB', BOOK),            # Reader: book title on the cover and under it
 ]
 
 

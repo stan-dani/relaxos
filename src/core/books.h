@@ -9,6 +9,15 @@ namespace relax {
 // The text area of a page: below the status pill, above the page footer.
 constexpr int kPageLeft = 32, kPageTop = 84, kPageW = kScreenW - 2 * 32, kPageH = 668;
 
+// What the Reader's carousel shows about a book. Days are core/date.h day numbers, 0 = unknown.
+struct BookInfo {
+    const char* author = "";
+    int chapters = 0;
+    int permille = -1;  // how far in (0..1000), -1 = not started
+    long lastRead = 0;  // the day it was last read
+    long added = 0;     // the day it was added
+};
+
 class Library {
 public:
     virtual int count() = 0;
@@ -22,7 +31,13 @@ public:
     virtual const char* error() { return nullptr; }
     // The remembered reading position of a book (kept on flash on the Sticky).
     virtual bool position(int book, int& section, int& page) { (void)book; (void)section; (void)page; return false; }
-    virtual void setPosition(int book, int section, int page) { (void)book; (void)section; (void)page; }
+    // Also remembers how far into the book that is (permille) and the day it was read.
+    virtual void setPosition(int book, int section, int page, int permille) {
+        (void)book; (void)section; (void)page; (void)permille;
+    }
+    // Author, chapters, progress and dates, for the carousel (the author may need the book opened
+    // once; it is remembered after that).
+    virtual void info(int book, BookInfo& out) { out = BookInfo(); out.chapters = sections(book); }
 };
 
 Library& library();

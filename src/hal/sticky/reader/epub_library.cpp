@@ -2,6 +2,8 @@
 #include <LittleFS.h>
 #include <SD.h>
 #include "../../../core/books.h"
+#include "../../../core/date.h"
+#include <time.h>
 #include "../../../gen/fonts.h"
 #include "atomic14/Epub.h"
 #include "atomic14/Renderer.h"
@@ -68,6 +70,9 @@ public:
             String t = n.substring(0, n.length() - 5);
             t.replace('_', ' ');
             titles_[count_] = t;
+            authors_[count_] = "";
+            added_[count_] = dayOf(f.getLastWrite());
+            readMeta(count_);  // the real title and author, once the book has been opened
             count_++;
         }
         // Alphabetical, so the shelf keeps its order.
@@ -75,6 +80,10 @@ public:
             for (int j = i; j > 0 && titles_[j] < titles_[j - 1]; j--) {
                 String a = names_[j]; names_[j] = names_[j - 1]; names_[j - 1] = a;
                 String b = titles_[j]; titles_[j] = titles_[j - 1]; titles_[j - 1] = b;
+                String c = authors_[j]; authors_[j] = authors_[j - 1]; authors_[j - 1] = c;
+                long d = added_[j]; added_[j] = added_[j - 1]; added_[j - 1] = d;
+                int e = chapters_[j]; chapters_[j] = chapters_[j - 1]; chapters_[j - 1] = e;
+                bool m = metaRead_[j]; metaRead_[j] = metaRead_[j - 1]; metaRead_[j - 1] = m;
             }
     }
     int books() const { return count_; }
@@ -98,17 +107,75 @@ public:
         f.close();
         return sscanf(s.c_str(), "%d %d", &section, &page) == 2;
     }
-    void setPosition(int book, int section, int page) override {
+    // The .pos file: "section page permille day" (older files have only the first two).
+    void setPosition(int book, int section, int page, int permille) override {
         File f = store().open(posPath(book), "w");
         if (!f) return;
-        f.printf("%d %d", section, page);
+        f.printf("%d %d %d %ld", section, page, permille, dayOf(time(nullptr)));
         f.close();
     }
-    void forget(const String& name) {  // a deleted book's reading position
+    void info(int book, BookInfo& out) override {
+        out = BookInfo();
+        if (book < 0 || book >= count_) return;
+        if (!metaRead_[book]) open(book);  // first look at this book: open it once (writes its .meta)
+        out.author = authors_[book].c_str();
+        out.chapters = chapters_[book];
+        out.added = added_[book];
+        File f = store().open(posPath(book), "r");
+        if (f) {
+            String s = f.readString();
+            f.close();
+            int section = 0, page = 0, permille = -1;
+            long day = 0;
+            int n = sscanf(s.c_str(), "%d %d %d %ld", &section, &page, &permille, &day);
+            if (n >= 3) out.permille = permille;
+            else if (n == 2 && out.chapters > 0) out.permille = section * 1000 / out.chapters;
+            if (n >= 4) out.lastRead = day;
+        }
+    }
+    void forget(const String& name) {  // a deleted book's reading position and details
         store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".pos");
+        store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".meta");
     }
 
 private:
+    static long dayOf(time_t t) {
+        if (t < 1700000000) return 0;  // no clock yet, or a file without a date
+        struct tm tm;
+        localtime_r(&t, &tm);
+        return dayNumber(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+    }
+    // <book>.meta: the title, author and chapter count, written the first time the book is opened.
+    String metaPath(int book) const {
+        const String& n = names_[book];
+        return String(kDir) + "/" + n.substring(0, n.length() - 5) + ".meta";
+    }
+    void readMeta(int book) {
+        metaRead_[book] = false;
+        chapters_[book] = 0;
+        File f = store().open(metaPath(book), "r");
+        if (!f) return;
+        String title = f.readStringUntil('\n'), author = f.readStringUntil('\n'), chapters = f.readStringUntil('\n');
+        f.close();
+        if (title.length()) titles_[book] = title;
+        authors_[book] = author;
+        chapters_[book] = chapters.toInt();
+        metaRead_[book] = true;
+    }
+    void writeMeta(int book) {
+        metaRead_[book] = true;
+        if (!epub_) return;
+        std::string t = epub_->get_title(), a = epub_->get_author();
+        for (char& ch : t) if (ch == '\n' || ch == '\r') ch = ' ';
+        for (char& ch : a) if (ch == '\n' || ch == '\r') ch = ' ';
+        if (t.size()) titles_[book] = t.c_str();
+        authors_[book] = a.c_str();
+        chapters_[book] = epub_->get_spine_items_count();
+        File f = store().open(metaPath(book), "w");
+        if (!f) return;
+        f.printf("%s\n%s\n%d\n", titles_[book].c_str(), authors_[book].c_str(), chapters_[book]);
+        f.close();
+    }
     String posPath(int book) const {
         const String& n = names_[book];
         return String(kDir) + "/" + n.substring(0, n.length() - 5) + ".pos";
@@ -131,6 +198,7 @@ private:
             return false;
         }
         openBook_ = book;
+        if (!metaRead_[book]) writeMeta(book);
         Serial.printf("[reader] opened %s: %d chapters, %lu ms\n", names_[book].c_str(),
                       epub_->get_spine_items_count(), (unsigned long)(millis() - t0));
         return true;
@@ -154,7 +222,10 @@ private:
         return true;
     }
 
-    String names_[kMaxBooks], titles_[kMaxBooks];
+    String names_[kMaxBooks], titles_[kMaxBooks], authors_[kMaxBooks];
+    long added_[kMaxBooks] = {};
+    int chapters_[kMaxBooks] = {};
+    bool metaRead_[kMaxBooks] = {};
     int count_ = 0;
     Epub* epub_ = nullptr;
     RubbishHtmlParser* parser_ = nullptr;

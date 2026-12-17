@@ -1,5 +1,7 @@
-// Reader: books on the Sticky. The list shows the shelf (a cover card per book); opening a book
-// continues where it was left. The pages come from core/books.h (EPUB files on the Sticky).
+// Reader: books on the Sticky. The shelf is a carousel: one book's cover large in the middle, the
+// previous and next turned in at the sides, and under it the title, progress and a row of facts.
+// Opening a book continues where it was left. The pages come from core/books.h (EPUB files on the
+// Sticky).
 #pragma once
 #include "../../os/gallery.h"
 
@@ -24,6 +26,8 @@ protected:
 
 private:
     void openBook();
+    void drawShelf(Canvas& c, Context& ctx);
+    void moveShelf(Context& ctx, int delta);
     void turn(Context& ctx, int delta);
     int section_ = 0, page_ = 0;
     int pages_ = -1;  // pages in section_, -1 until laid out

@@ -76,6 +76,19 @@ public:
         if (section != 0 || page < 0 || page >= pages(0, 0)) return;
         layout(&c, starts_[page], page + 1 < pageCount_ ? &starts_[page + 1] : nullptr);
     }
+    // Remembered while running (the simulator, or the Sticky before any book is added).
+    bool position(int, int& section, int& page) override {
+        if (permille_ < 0) return false;
+        section = 0; page = page_;
+        return true;
+    }
+    void setPosition(int, int, int page, int permille) override { page_ = page; permille_ = permille; }
+    void info(int, BookInfo& out) override {
+        out = BookInfo();
+        out.author = "RelaxOS";
+        out.chapters = 1;
+        out.permille = permille_;
+    }
 
 private:
     // Lays out from `from`; draws when c is given; stops at `until` or when the page is full.
@@ -136,6 +149,7 @@ private:
     }
     Pos starts_[kMaxPages];
     int pageCount_ = 0;
+    int page_ = 0, permille_ = -1;
 };
 
 Sample gSample;

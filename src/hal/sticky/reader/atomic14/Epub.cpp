@@ -109,7 +109,10 @@ bool Epub::parse_content_opf(ZipFile &zip, std::string &content_opf_file)
     ESP_LOGE(TAG, "Missing title");
     return false;
   }
-  m_title = title->GetText();
+  m_title = title->GetText() ? title->GetText() : "";
+  // RelaxOS: the author, for the Reader's covers (dc:creator; optional)
+  auto creator = metadata->FirstChildElement("dc:creator");
+  m_author = creator && creator->GetText() ? creator->GetText() : "";
   auto cover = metadata->FirstChildElement("meta");
   while (cover && cover->Attribute("name") && strcmp(cover->Attribute("name"), "cover") != 0)
   {
