@@ -114,7 +114,8 @@ bool Epub::parse_content_opf(ZipFile &zip, std::string &content_opf_file)
   auto creator = metadata->FirstChildElement("dc:creator");
   m_author = creator && creator->GetText() ? creator->GetText() : "";
   auto cover = metadata->FirstChildElement("meta");
-  while (cover && cover->Attribute("name") && strcmp(cover->Attribute("name"), "cover") != 0)
+  // RelaxOS: skip EPUB 3 <meta property=…> (no name) too
+  while (cover && (!cover->Attribute("name") || strcmp(cover->Attribute("name"), "cover") != 0))
   {
     cover = cover->NextSiblingElement("meta");
   }
@@ -143,6 +144,13 @@ bool Epub::parse_content_opf(ZipFile &zip, std::string &content_opf_file)
     std::string href = m_base_path + item->Attribute("href");
     // grab the cover image
     if (cover_item && item_id == cover_item)
+    {
+      m_cover_image_item = href;
+    }
+    // RelaxOS: EPUB 3 marks the cover in the manifest; a JPEG wins over an SVG
+    const char* props = item->Attribute("properties");
+    const char* type = item->Attribute("media-type");
+    if (props && strstr(props, "cover-image") && (m_cover_image_item.empty() || (type && strcmp(type, "image/jpeg") == 0)))
     {
       m_cover_image_item = href;
     }

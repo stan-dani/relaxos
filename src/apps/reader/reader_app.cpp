@@ -53,8 +53,9 @@ const char* fit(const Font& f, const char* text, int room, char* buf, int size) 
     return "";
 }
 void drawCover(Canvas& c, int x, int y, int w, int h, int labelH, const char* title, const char* author,
-               const Font& tf, int tLine, const Font& af) {
+               const Font& tf, int tLine, const Font& af, int book = -1) {
     c.fillRoundRect((float)x, (float)y, (float)w, (float)h, 6, kInk);
+    if (book >= 0 && library().drawCover(book, c, x + 3, y + 3, w - 6, h - 6)) return;  // its own cover
     int px = x + 3, py = y + 3, pw = w - 6, ph = h - 6 - labelH - 3;
     int kind = (int)(titleHash(title) % 6);
     for (int yy = 0; yy < ph; yy++)
@@ -68,10 +69,10 @@ void drawCover(Canvas& c, int x, int y, int w, int h, int labelH, const char* ti
 }
 // A side cover: drawn flat into the scratch canvas, then onto the screen turned in towards the
 // middle.
-void drawSide(Canvas& c, Canvas& img, const char* title, const char* author, bool left) {
+void drawSide(Canvas& c, Canvas& img, int book, const char* title, const char* author, bool left) {
     img.setClip(Rect(0, 0, kSideW, kSideH));
     img.fillRect(Rect(0, 0, kSideW, kSideH), kPaper);
-    drawCover(img, 0, 0, kSideW, kSideH, 120, title, author, B22_B, 28, F16_4);
+    drawCover(img, 0, 0, kSideW, kSideH, 120, title, author, B22_B, 28, F16_4, book);
     img.resetClip();
     float cy = kSideY + kSideH / 2.0f;
     int lastX = -100000;
@@ -161,16 +162,16 @@ void ReaderApp::drawShelf(Canvas& c, Context& ctx) {
     if (n >= 3 || (n == 2 && i == 1)) {
         int p = (i - 1 + n) % n;
         lib.info(p, info);
-        drawSide(c, ctx.scratch(), lib.title(p), info.author, true);
+        drawSide(c, ctx.scratch(), p, lib.title(p), info.author, true);
     }
     if (n >= 3 || (n == 2 && i == 0)) {
         int q = (i + 1) % n;
         lib.info(q, info);
-        drawSide(c, ctx.scratch(), lib.title(q), info.author, false);
+        drawSide(c, ctx.scratch(), q, lib.title(q), info.author, false);
     }
     lib.info(i, info);
     const char* title = lib.title(i);
-    drawCover(c, kCoverX, kCoverY, kCoverW, kCoverH, 140, title, info.author, L28_B, 34, F20_4);
+    drawCover(c, kCoverX, kCoverY, kCoverW, kCoverH, 140, title, info.author, L28_B, 34, F20_4, i);
     // Title, author, progress.
     char buf[96];
     const Font& tf = Canvas::measure(L28_B, title) <= kContentW ? L28_B : B22_B;

@@ -38,6 +38,12 @@ public:
     // Author, chapters, progress and dates, for the carousel (the author may need the book opened
     // once; it is remembered after that).
     virtual void info(int book, BookInfo& out) { out = BookInfo(); out.chapters = sections(book); }
+    // The book's own cover picture (black and white), scaled into the rectangle. False when the
+    // book has none: the Reader then draws a pattern cover.
+    virtual bool drawCover(int book, Canvas& c, int x, int y, int w, int h) {
+        (void)book; (void)c; (void)x; (void)y; (void)w; (void)h;
+        return false;
+    }
 };
 
 Library& library();

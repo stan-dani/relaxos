@@ -8,6 +8,7 @@
 #include "atomic14/Epub.h"
 #include "atomic14/Renderer.h"
 #include "atomic14/RubbishHtmlParser.h"
+#include <esp32s3/rom/tjpgd.h>  // the JPEG decoder in the chip's ROM, for covers
 
 namespace relax {
 namespace reader {
@@ -52,6 +53,84 @@ public:
     int get_space_width() override { return Canvas::measure(B22_R, " "); }
     int get_line_height() override { return B22_R.lineHeight + 4; }
 };
+
+// Covers: the EPUB's JPEG cover, made black and white once (shrunk, dithered) and kept next to
+// the book as <book>.cov: "RCV1", width and height (2 bytes each), then 1 bit a pixel, 1 = black.
+constexpr int kCovW = 274, kCovH = 414;  // the Reader's large cover, inside its border
+struct JpegJob {
+    const uint8_t* data;
+    size_t size, pos;
+    uint8_t* gray;  // the decoded picture, grey, at the decoder's scale
+    int gw, gh;
+};
+UINT jpegIn(JDEC* jd, BYTE* buf, UINT n) {
+    JpegJob* j = (JpegJob*)jd->device;
+    UINT k = n < j->size - j->pos ? n : (UINT)(j->size - j->pos);
+    if (buf) memcpy(buf, j->data + j->pos, k);
+    j->pos += k;
+    return k;
+}
+UINT jpegOut(JDEC* jd, void* bitmap, JRECT* r) {
+    JpegJob* j = (JpegJob*)jd->device;
+    const uint8_t* p = (const uint8_t*)bitmap;  // RGB888
+    for (int y = r->top; y <= r->bottom; y++)
+        for (int x = r->left; x <= r->right; x++, p += 3)
+            if (x < j->gw && y < j->gh) j->gray[y * j->gw + x] = (uint8_t)((p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8);
+    return 1;
+}
+// Decodes `jpg` and writes the black-and-white cover to `path`. False if it is not a JPEG the ROM
+// decoder can read (progressive JPEGs are not).
+bool makeCover(const uint8_t* jpg, size_t size, const String& path) {
+    JpegJob job = {jpg, size, 0, nullptr, 0, 0};
+    JDEC jd;
+    void* pool = malloc(4096);
+    if (!pool) return false;
+    bool ok = false;
+    if (jd_prepare(&jd, jpegIn, pool, 4096, &job) == JDR_OK) {
+        int scale = 0;  // 1/1, 1/2, 1/4, 1/8: the smallest that still covers the target
+        while (scale < 3 && (int)(jd.width >> (scale + 1)) >= kCovW && (int)(jd.height >> (scale + 1)) >= kCovH) scale++;
+        job.gw = (jd.width + (1 << scale) - 1) >> scale;
+        job.gh = (jd.height + (1 << scale) - 1) >> scale;
+        job.gray = (uint8_t*)malloc((size_t)job.gw * job.gh);
+        if (job.gray && jd_decomp(&jd, jpegOut, (BYTE)scale) == JDR_OK) {
+            // Fill the cover box (crop the longer side), then Floyd-Steinberg to black and white.
+            float sx = (float)job.gw / kCovW, sy = (float)job.gh / kCovH, s = sx < sy ? sx : sy;
+            float ox = (job.gw - kCovW * s) / 2, oy = (job.gh - kCovH * s) / 2;
+            int16_t* e = (int16_t*)malloc(sizeof(int16_t) * kCovW * kCovH);
+            uint8_t* bits = (uint8_t*)calloc((kCovW + 7) / 8 * kCovH, 1);
+            if (e && bits) {
+                for (int y = 0; y < kCovH; y++)
+                    for (int x = 0; x < kCovW; x++) {
+                        int v = job.gray[(int)(oy + y * s) * job.gw + (int)(ox + x * s)];
+                        v = (v - 128) * 5 / 4 + 140;  // a little more contrast and light for e-paper
+                        e[y * kCovW + x] = (int16_t)v;
+                    }
+                for (int y = 0; y < kCovH; y++)
+                    for (int x = 0; x < kCovW; x++) {
+                        int v = e[y * kCovW + x], o = v < 128 ? 0 : 255, err = v - o;
+                        if (!o) bits[y * ((kCovW + 7) / 8) + x / 8] |= 0x80 >> (x % 8);
+                        if (x + 1 < kCovW) e[y * kCovW + x + 1] += err * 7 / 16;
+                        if (y + 1 < kCovH) {
+                            if (x > 0) e[(y + 1) * kCovW + x - 1] += err * 3 / 16;
+                            e[(y + 1) * kCovW + x] += err * 5 / 16;
+                            if (x + 1 < kCovW) e[(y + 1) * kCovW + x + 1] += err / 16;
+                        }
+                    }
+                File f = store().open(path, "w");
+                if (f) {
+                    uint8_t head[8] = {'R', 'C', 'V', '1', kCovW & 255, kCovW >> 8, kCovH & 255, kCovH >> 8};
+                    ok = f.write(head, 8) == 8 && f.write(bits, (kCovW + 7) / 8 * kCovH) == (size_t)((kCovW + 7) / 8 * kCovH);
+                    f.close();
+                }
+            }
+            free(e);
+            free(bits);
+        }
+        free(job.gray);
+    }
+    free(pool);
+    return ok;
+}
 
 class EpubLibrary : public Library {
 public:
@@ -114,6 +193,28 @@ public:
         f.printf("%d %d %d %ld", section, page, permille, dayOf(time(nullptr)));
         f.close();
     }
+    bool drawCover(int book, Canvas& c, int x, int y, int w, int h) override {
+        if (book < 0 || book >= count_) return false;
+        if (!metaRead_[book]) open(book);  // makes the cover the first time
+        File f = store().open(coverPath(book), "r");
+        if (!f) return false;
+        uint8_t head[8];
+        if (f.read(head, 8) != 8 || memcmp(head, "RCV1", 4) != 0) { f.close(); return false; }
+        int cw = head[4] | head[5] << 8, ch = head[6] | head[7] << 8, stride = (cw + 7) / 8;
+        uint8_t* bits = (uint8_t*)malloc((size_t)stride * ch);
+        bool ok = bits && f.read(bits, (size_t)stride * ch) == (size_t)stride * ch;
+        f.close();
+        if (ok)
+            for (int yy = 0; yy < h; yy++) {
+                const uint8_t* row = bits + (yy * ch / h) * stride;
+                for (int xx = 0; xx < w; xx++) {
+                    int sx = xx * cw / w;
+                    c.plot(x + xx, y + yy, (row[sx / 8] & (0x80 >> (sx % 8))) ? kInk : kPaper);
+                }
+            }
+        free(bits);
+        return ok;
+    }
     void info(int book, BookInfo& out) override {
         out = BookInfo();
         if (book < 0 || book >= count_) return;
@@ -136,6 +237,7 @@ public:
     void forget(const String& name) {  // a deleted book's reading position and details
         store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".pos");
         store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".meta");
+        store().remove(String(kDir) + "/" + name.substring(0, name.length() - 5) + ".cov");
     }
 
 private:
@@ -171,10 +273,27 @@ private:
         if (t.size()) titles_[book] = t.c_str();
         authors_[book] = a.c_str();
         chapters_[book] = epub_->get_spine_items_count();
+        // The cover, if the book has a JPEG one.
+        const std::string& cov = epub_->get_cover_image_item();
+        if (cov.size() > 4 && (cov.compare(cov.size() - 4, 4, ".jpg") == 0 || cov.compare(cov.size() - 5, 5, ".jpeg") == 0)) {
+            size_t size = 0;
+            uint8_t* jpg = epub_->get_item_contents(cov, &size);
+            if (jpg) {
+                uint32_t t0 = millis();
+                bool ok = makeCover(jpg, size, coverPath(book));
+                Serial.printf("[reader] cover %s: %s, %lu ms\n", cov.c_str(), ok ? "ok" : "could not read it",
+                              (unsigned long)(millis() - t0));
+                free(jpg);
+            }
+        }
         File f = store().open(metaPath(book), "w");
         if (!f) return;
         f.printf("%s\n%s\n%d\n", titles_[book].c_str(), authors_[book].c_str(), chapters_[book]);
         f.close();
+    }
+    String coverPath(int book) const {
+        const String& n = names_[book];
+        return String(kDir) + "/" + n.substring(0, n.length() - 5) + ".cov";
     }
     String posPath(int book) const {
         const String& n = names_[book];
