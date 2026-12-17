@@ -34,8 +34,31 @@ struct Widget {
     uint8_t opt = 0;  // To-do / Calendar: how many (0 = as many as fit)
 };
 
+// How a wall looks (design "RelaxOS Wall", Wall styles, 17 Dec). Skins draw the wall's own
+// widgets in another look; layouts have a fixed arrangement and show the parts ticked in `show`.
+enum class WallStyle : uint8_t {
+    Boxes, Bento, Newspaper, Terminal,  // skins
+    Poster, Planner, Timeline, Dials,   // layouts
+    Count
+};
+enum WallPart : uint8_t {
+    kPartTime = 1, kPartWeather = 2, kPartEvents = 4, kPartTodo = 8,
+    kPartReading = 16, kPartBattery = 32, kPartDay = 64,
+};
+struct WallStyleInfo {
+    const char* id;     // in walls.json: "bento"
+    const char* label;  // for the editor
+    bool layout;        // a fixed arrangement (no grid)
+    uint8_t parts;      // a layout's parts that can be ticked
+};
+const WallStyleInfo& wallStyleInfo(WallStyle s);
+bool wallStyle(const char* id, WallStyle& out);
+const char* wallPartLabel(int bit);  // "Time", "Weather", …
+
 struct WallRec {
     char name[24] = {0};
+    WallStyle style = WallStyle::Boxes;
+    uint8_t show = 0x7F;  // a layout's parts (WallPart bits)
     int count = 0;
     Widget widgets[kMaxWidgets];
 };

@@ -46,14 +46,18 @@ select,input[type=text]{display:block;width:100%;box-sizing:border-box;margin-to
 </main>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const COLS=4,ROWS=8;let data={walls:[],kinds:[],current:0},cur=0,sel=-1,scale=1;
+const COLS=4,ROWS=8;let data={walls:[],kinds:[],styles:[],current:0},cur=0,sel=-1,scale=1;
 const cell=(c,r,w,h)=>({x:16+c*115,y:72+r*90,w:w*115-12,h:h*90-10});
 const kind=id=>data.kinds.find(k=>k.id==id)||{label:id,minW:1,minH:1,w:2,h:2};
 const wall=()=>data.walls[cur];
+const styleOf=w=>data.styles.find(s=>s.id==(w.style||'boxes'))||{id:'boxes',label:'Boxes',layout:false,parts:[]};
+const BLURB={boxes:'Your widgets in outlined boxes.',bento:'Rounded tiles; clocks and the next event are black.',newspaper:'Serif headings and thin rules, like a front page.',terminal:'White monospace text on black.',
+ poster:'The time, the temperature and the next event, as big as they go.',planner:'A diary page: the day, its hours with your events, to-dos and a bookmark.',timeline:'The next 15 hours down a line, events on it, the weather beside it.',dials:'Rings for the day, battery, your book and the to-dos.'};
 function msg(t){$('msg').textContent=t}
 async function load(){
   try{const r=await fetch('/api/walls');data=await r.json();cur=data.current||0}catch(e){msg('Could not reach the Sticky.');return}
-  if(!data.walls.length)data.walls=[{name:'Wall',widgets:[]}];
+  if(!data.walls.length)data.walls=[{name:'Wall',style:'boxes',show:127,widgets:[]}];
+  data.styles=data.styles||[];
   fitScale();render();
 }
 function fitScale(){const room=Math.min(480,window.innerWidth-40);scale=room/480;$('screen').style.transform='scale('+scale+')';$('stage').style.width=(480*scale)+'px';$('stage').style.height=(800*scale)+'px'}
@@ -64,6 +68,12 @@ function render(){
   $('tabs').innerHTML=data.walls.map((w,i)=>`<button class="${i==cur?'on':''}" onclick="pick(${i})">${esc(w.name)}</button>`).join('')+(data.walls.length<6?'<button class="quiet" onclick="addWall()">+ New wall</button>':'');
   const groups={};data.kinds.forEach(k=>{const g=k.label.split(' · ')[0];(groups[g]=groups[g]||[]).push(k)});
   $('lib').innerHTML=Object.keys(groups).map(g=>`<div class="group">${esc(g.toUpperCase())}</div>`+groups[g].map(k=>`<button class="add" onclick="addWidget('${k.id}')">${esc(k.label.split(' · ')[1]||k.label)}</button>`).join('')).join('');
+  const st=styleOf(wall());
+  if(st.layout){sel=-1;
+    $('lib').innerHTML=`<p style="font-size:14px">${esc(st.label)} has a fixed layout: no boxes to place. Tick what to show on the right.</p>`;
+    const on=st.parts.filter(p=>(wall().show??127)&p.bit);
+    $('screen').innerHTML=`<div class="pill">status pill</div><div style="position:absolute;left:32px;right:32px;top:150px;text-align:center"><div style="font-size:40px;font-weight:800">${esc(st.label)}</div><p style="font-size:20px;color:#444">${esc(BLURB[st.id]||'')}</p><p style="font-size:18px;margin-top:40px">${on.length?'Showing: '+on.map(p=>esc(p.label)).join(', '):'Nothing ticked yet.'}</p></div>`;
+    inspector();return}
   let h='';for(let c=0;c<COLS;c++)h+=`<div class="col" style="left:${16+c*115}px"></div>`;
   h+=`<div class="title">${esc(wall().name)}</div><div class="pill">status pill</div>`;
   wall().widgets.forEach((w,i)=>{const r=cell(w.col,w.row,w.w,w.h),k=kind(w.kind),p=k.label.split(' · ');
@@ -73,10 +83,14 @@ function render(){
 }
 function inspector(){
   const w=sel>=0?wall().widgets[sel]:null;
-  if(!w){$('insp').innerHTML=`<div class="group" style="margin-top:0">THIS WALL</div>
-    <label>Name<input type="text" id="wname" value="${esc(wall().name)}" maxlength="20" oninput="wall().name=this.value;render()"></label>
-    <p style="font-size:13px;color:#555">${wall().widgets.length} widgets. Tap a box to change it.</p>
-    <button class="quiet" onclick="delWall()" ${data.walls.length<2?'disabled':''}>Delete this wall</button>`;return}
+  if(!w){const st=styleOf(wall()),show=wall().show??127;
+    const opts=g=>data.styles.filter(s=>s.layout==g).map(s=>`<option value="${s.id}"${s.id==st.id?' selected':''}>${esc(s.label)}</option>`).join('');
+    $('insp').innerHTML=`<div class="group" style="margin-top:0">THIS WALL</div>
+    <label>Name<input type="text" id="wname" value="${esc(wall().name)}" maxlength="20" onchange="wall().name=this.value;render()"></label>
+    <label>Style<select onchange="wall().style=this.value;render()"><optgroup label="Your widgets, in a look">${opts(false)}</optgroup><optgroup label="Ready-made layouts">${opts(true)}</optgroup></select></label>
+    <p style="font-size:13px;color:#555">${esc(BLURB[st.id]||'')}</p>
+    ${st.layout?'<label>Show</label>'+st.parts.map(p=>`<label style="font-weight:400;display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox"${show&p.bit?' checked':''} onchange="toggle(${p.bit},this.checked)">${esc(p.label)}</label>`).join(''):`<p style="font-size:13px;color:#555">${wall().widgets.length} widgets. Tap a box to change it.</p>`}
+    <button class="quiet" style="margin-top:16px" onclick="delWall()" ${data.walls.length<2?'disabled':''}>Delete this wall</button>`;return}
   const k=kind(w.kind),p=k.label.split(' · ');
   const count=(w.kind=='todo'||w.kind=='calendar-next')?`<label>Show<select onchange="wall().widgets[sel].opt=+this.value">${[[0,'As many as fit'],[3,'3'],[5,'5']].map(o=>`<option value="${o[0]}"${w.opt==o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></label>`:'';
   const upd=['It does not change on its own.','It updates every minute while the Sticky sleeps.','It updates every hour while the Sticky sleeps (with Wi-Fi).'][k.update||0];
@@ -89,7 +103,8 @@ function inspector(){
     <button class="quiet" style="width:100%;margin-top:8px" onclick="sel=-1;render()">Done</button>`;
 }
 function pick(i){cur=i;sel=-1;render()}
-function addWall(){data.walls.push({name:'Wall '+(data.walls.length+1),widgets:[]});cur=data.walls.length-1;sel=-1;render()}
+function toggle(bit,on){const s=wall().show??127;wall().show=on?s|bit:s&~bit;render()}
+function addWall(){data.walls.push({name:'Wall '+(data.walls.length+1),style:'boxes',show:127,widgets:[]});cur=data.walls.length-1;sel=-1;render()}
 function delWall(){if(data.walls.length<2||!confirm('Delete the wall "'+wall().name+'"?'))return;data.walls.splice(cur,1);cur=Math.max(0,cur-1);sel=-1;render()}
 function freeSpot(w,h){for(let r=0;r+h<=ROWS;r++)for(let c=0;c+w<=COLS;c++){const a={col:c,row:r,w,h};if(!overlaps(a,wall().widgets,-1))return a}return null}
 function addWidget(id){const k=kind(id);if(wall().widgets.length>=16){msg('A wall holds at most 16 widgets.');return}

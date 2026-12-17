@@ -13,7 +13,9 @@ FONT_DIR = os.path.join(ROOT, 'assets', 'fonts')
 WEIGHTS = {4: 'Inter-Regular.otf', 5: 'Inter-Medium.otf', 6: 'Inter-SemiBold.otf', 7: 'Inter-Bold.otf',
            # Reader: Literata (SIL OFL 1.1, LICENSE-Literata.txt), the 7 pt optical size, sturdy on e-paper
            'LR': 'Literata7pt-Medium.ttf', 'LI': 'Literata7pt-MediumItalic.ttf',
-           'LB': 'Literata7pt-Bold.ttf', 'LBI': 'Literata7pt-BoldItalic.ttf'}
+           'LB': 'Literata7pt-Bold.ttf', 'LBI': 'Literata7pt-BoldItalic.ttf',
+           # Wall, Terminal style: DejaVu Sans Mono (Bitstream Vera licence, LICENSE-DejaVu.txt)
+           'MR': 'DejaVuSansMono.ttf', 'MB': 'DejaVuSansMono-Bold.ttf'}
 TEXT = ''.join(chr(c) for c in range(32, 127)) + '°·×–’…' + 'áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ'
 
 # Books: Latin-1 and Latin Extended-A (most European languages) and typographic punctuation.
@@ -46,6 +48,18 @@ FONTS = [
     ('B22_B', 22, 'LB', BOOK),            #   bold
     ('B22_BI', 22, 'LBI', BOOK),          #   bold italic
     ('L28_B', 28, 'LB', BOOK),            # Reader: book title on the cover and under it
+    # Wall styles
+    ('L96_B', 96, 'LB', '0123456789:'),   # Newspaper: the time
+    ('L64_B', 64, 'LB', '0123456789:'),
+    ('L40_B', 40, 'LB', TEXT),            # Newspaper: masthead; Planner: the day
+    ('L18_I', 18, 'LI', TEXT),            # Newspaper, Planner: italic lines
+    ('M15_R', 15, 'MR', TEXT),            # Terminal
+    ('M16_R', 16, 'MR', TEXT),
+    ('M18_R', 18, 'MR', TEXT),
+    ('M15_B', 15, 'MB', TEXT),
+    ('M22_B', 22, 'MB', TEXT),
+    ('M96_B', 96, 'MB', '0123456789:'),
+    ('M64_B', 64, 'MB', '0123456789:'),
 ]
 
 

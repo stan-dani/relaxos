@@ -20,6 +20,17 @@ const WidgetInfo kInfo[(int)WidgetKind::Count] = {
     {"status", "", "Status · Battery and Wi-Fi", 2, 1, 2, 1, 0},
 };
 
+const WallStyleInfo kStyles[(int)WallStyle::Count] = {
+    {"boxes", "Boxes", false, 0},
+    {"bento", "Bento", false, 0},
+    {"newspaper", "Newspaper", false, 0},
+    {"terminal", "Terminal", false, 0},
+    {"poster", "Poster", true, kPartTime | kPartWeather | kPartEvents},
+    {"planner", "Planner", true, kPartWeather | kPartEvents | kPartTodo | kPartReading},
+    {"timeline", "Timeline", true, kPartWeather | kPartEvents},
+    {"dials", "Dials", true, kPartTime | kPartWeather | kPartEvents | kPartTodo | kPartReading | kPartBattery | kPartDay},
+};
+
 bool same(const char* a, const char* b) {
     while (*a && *a == *b) { a++; b++; }
     return *a == *b;
@@ -35,6 +46,30 @@ void add(WallRec& w, WidgetKind k, int col, int row, int ww, int hh, int opt = 0
 const WidgetInfo& widgetInfo(WidgetKind k) {
     int i = (int)k;
     return kInfo[i >= 0 && i < (int)WidgetKind::Count ? i : 0];
+}
+
+const WallStyleInfo& wallStyleInfo(WallStyle s) {
+    int i = (int)s;
+    return kStyles[i >= 0 && i < (int)WallStyle::Count ? i : 0];
+}
+
+bool wallStyle(const char* id, WallStyle& out) {
+    for (int i = 0; i < (int)WallStyle::Count; i++)
+        if (same(kStyles[i].id, id)) { out = (WallStyle)i; return true; }
+    return false;
+}
+
+const char* wallPartLabel(int bit) {
+    switch (bit) {
+        case kPartTime: return "Time";
+        case kPartWeather: return "Weather";
+        case kPartEvents: return "Events";
+        case kPartTodo: return "To-do";
+        case kPartReading: return "Reading";
+        case kPartBattery: return "Battery";
+        case kPartDay: return "Day";
+        default: return "";
+    }
 }
 
 bool widgetKind(const char* id, WidgetKind& out) {
