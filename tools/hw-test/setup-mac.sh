@@ -8,10 +8,29 @@
 #                or: bash setup-mac.sh screen   (the short screen check: orientation and grey)
 #                or: bash setup-mac.sh os       (RelaxOS itself, from the relaxos folder)
 #                or: bash setup-mac.sh log      (only show RelaxOS's log: no build, no flashing)
+#                or: bash setup-mac.sh books IP (send the EPUBs in ./books to the Sticky over Wi-Fi:
+#                                                tap the pill first, IP is on its bottom line)
 #   3. Follow the prompts on the Sticky's screen and in Terminal.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+
+# Books: upload every EPUB in ./books to the Reader, over Wi-Fi (no cable needed).
+if [ "${1:-}" = "books" ]; then
+    IP="${2:-}"
+    if [ -z "$IP" ]; then
+        echo "Tap the pill on the Sticky (Wi-Fi on), then run: bash setup-mac.sh books <the address on its bottom line>"
+        exit 1
+    fi
+    IP="${IP#http://}"; IP="${IP%/}"
+    shopt -s nullglob
+    for f in "$HERE"/books/*.epub; do
+        printf 'Sending %s ... ' "$(basename "$f")"
+        curl -sS -m 120 -F "file=@$f;type=application/epub+zip" "http://$IP/api/book" && echo
+    done
+    echo "Done. Open the Reader on the Sticky."
+    exit 0
+fi
 TOOLS="$HERE/.tools"
 SKETCH="$HERE/relaxos_hw_test"
 [ "${1:-}" = "screen" ] && SKETCH="$HERE/relaxos_screen_check"
