@@ -137,6 +137,7 @@ void ReaderApp::drawItem(Canvas& c, int i, const Time&) const {
 }
 
 void ReaderApp::openBook() {
+    currentBook() = index_;
     section_ = page_ = 0;
     pages_ = -1;
     int s = 0, p = 0;

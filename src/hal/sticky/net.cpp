@@ -14,6 +14,8 @@
 #include <sys/time.h>
 #include "settings_page.h"
 #include "content_page.h"
+#include "wall_page.h"
+#include "../../core/wall.h"
 #include "storage.h"
 #include "battery_log.h"
 #include "reader/epub_library.h"
@@ -381,6 +383,31 @@ void startServer() {
         if (gSystem) gSystem->appDataChanged("Notes");
         gServer.send(200, "text/plain", "ok");
     });
+    gServer.on("/wall", HTTP_GET, []() {
+        logRequest();
+        gServer.send_P(200, "text/html; charset=utf-8", kWallPage);
+    });
+    gServer.on("/api/walls", HTTP_GET, []() {
+        keepAwake();
+        String out;
+        storage::wallsJson(out, true);
+        gServer.send(200, "application/json", out);
+    });
+    gServer.on("/api/walls", HTTP_POST, []() {
+        logRequest();
+        JsonDocument doc;
+        if (deserializeJson(doc, gServer.arg("plain")) || !doc.is<JsonObject>() ||
+            !storage::setWalls(doc.as<JsonObjectConst>())) {
+            gServer.send(400, "text/plain", "Expected the walls");
+            return;
+        }
+        storage::saveWalls();
+        if (gSystem) {
+            gSystem->openApp("Wall");          // show it: "Preview on Sticky" and Save both land here
+            gSystem->appDataChanged("Wall");
+        }
+        gServer.send(200, "text/plain", "ok");
+    });
     gServer.on("/api/lists", HTTP_POST, []() {
         logRequest();
         JsonDocument doc;
@@ -601,6 +628,7 @@ void begin(System& system, HardwareSerial& log, bool radio) {
 
 void loop(System& system) {
     static uint32_t dirtySince = 0;
+    if (walls().dirty) storage::saveWalls();  // a different wall shown on the device
     if (store().listsDirty || store().notesDirty) {  // changed on the device: save a moment later, once
         if (!dirtySince) dirtySince = millis();
         if (millis() - dirtySince > 2000) {

@@ -261,9 +261,22 @@ void System::setOnline(bool online) {
     refresh_.invalidate(StatusPill::bounds(kScreenW), online ? "online" : "offline");
 }
 
+void System::openApp(const char* name) {
+    for (int i = 0; i < appCount_; i++) {
+        const char* a = apps_[i]->name();
+        int k = 0;
+        while (a[k] && a[k] == name[k]) k++;
+        if (!a[k] && !name[k]) { switchTo(i); return; }
+    }
+}
+
 void System::appDataChanged(const char* appName) {
     if (!appCount_ || notice_) return;
     const char* a = apps_[current_]->name();
+    if (a[0] == 'W' && a[1] == 'a' && a[2] == 'l' && a[3] == 'l' && !a[4]) {  // the Wall shows every app's data
+        refresh_.invalidate(Rect(0, 0, kScreenW, kScreenH), "new data");
+        return;
+    }
     int i = 0;
     while (a[i] && a[i] == appName[i]) i++;
     if (a[i] || appName[i]) return;

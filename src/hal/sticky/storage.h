@@ -19,6 +19,10 @@ bool setPhotos(JsonArrayConst a);  // order, names, deletions
 int newPhotoId();
 bool addPhoto(int fileId, const char* name);
 String photoPath(int fileId);
+// Walls (core/wall.h), in /walls.json; withKinds adds what can be put on a wall (for the editor).
+void wallsJson(String& out, bool withKinds);
+bool setWalls(JsonObjectConst o);
+void saveWalls();
 
 }  // namespace storage
 }  // namespace relax

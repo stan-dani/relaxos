@@ -2,6 +2,7 @@
 #include "storage.h"
 #include <LittleFS.h>
 #include "../../core/store.h"
+#include "../../core/wall.h"
 
 namespace relax {
 namespace storage {
@@ -143,6 +144,8 @@ void savePhotos() { JsonDocument d; photosTo(d.to<JsonArray>()); writeJson("/pho
 void load() {
     photoLoader() = loadPhotoBits;
     JsonDocument d;
+    if (readJson("/walls.json", d)) setWalls(d.as<JsonObjectConst>()); else { seedWalls(walls()); saveWalls(); }
+    d.clear();
     if (readJson("/notes.json", d)) setNotes(d.as<JsonArrayConst>()); else saveNotes();
     d.clear();
     if (readJson("/lists.json", d)) setLists(d.as<JsonArrayConst>()); else saveLists();
@@ -159,6 +162,74 @@ void load() {
             p.fileId = o["file"] | -1;
         }
     } else savePhotos();
+}
+
+// ---- Walls (core/wall.h): /walls.json ----
+// {"current":0,"walls":[{"name":"Morning","widgets":[{"kind":"clock-large","col":0,"row":0,"w":4,"h":2,"opt":0}]}],
+//  "kinds":[…]}  (kinds only when sent to the web page: what can be put on a wall)
+void wallsJson(String& out, bool withKinds) {
+    JsonDocument d;
+    const Walls& ws = walls();
+    d["current"] = ws.current;
+    JsonArray a = d["walls"].to<JsonArray>();
+    for (int i = 0; i < ws.count; i++) {
+        JsonObject o = a.add<JsonObject>();
+        o["name"] = ws.walls[i].name;
+        JsonArray wa = o["widgets"].to<JsonArray>();
+        for (int k = 0; k < ws.walls[i].count; k++) {
+            const Widget& w = ws.walls[i].widgets[k];
+            JsonObject x = wa.add<JsonObject>();
+            x["kind"] = widgetInfo(w.kind).id;
+            x["col"] = w.col; x["row"] = w.row; x["w"] = w.w; x["h"] = w.h; x["opt"] = w.opt;
+        }
+    }
+    if (withKinds) {
+        JsonArray k = d["kinds"].to<JsonArray>();
+        for (int i = 0; i < (int)WidgetKind::Count; i++) {
+            const WidgetInfo& in = widgetInfo((WidgetKind)i);
+            JsonObject o = k.add<JsonObject>();
+            o["id"] = in.id; o["label"] = in.label; o["app"] = in.app;
+            o["minW"] = in.minW; o["minH"] = in.minH; o["w"] = in.defW; o["h"] = in.defH;
+            o["update"] = in.update;
+        }
+    }
+    serializeJson(d, out);
+}
+
+bool setWalls(JsonObjectConst o) {
+    JsonArrayConst a = o["walls"];
+    if (a.isNull()) return false;
+    Walls ws;
+    for (JsonObjectConst wo : a) {
+        if (ws.count >= kMaxWalls) break;
+        WallRec& w = ws.walls[ws.count++];
+        copyText(w.name, sizeof w.name, wo["name"] | "Wall");
+        for (JsonObjectConst x : wo["widgets"].as<JsonArrayConst>()) {
+            if (w.count >= kMaxWidgets) break;
+            WidgetKind kind;
+            if (!widgetKind(x["kind"] | "", kind)) continue;
+            Widget& g = w.widgets[w.count];
+            g.kind = kind;
+            g.col = (uint8_t)(x["col"] | 0); g.row = (uint8_t)(x["row"] | 0);
+            g.w = (uint8_t)(x["w"] | 1); g.h = (uint8_t)(x["h"] | 1); g.opt = (uint8_t)(x["opt"] | 0);
+            if (g.col >= kWallCols || g.row >= kWallRows) continue;
+            fitWidget(g);
+            w.count++;
+        }
+    }
+    if (ws.count == 0) seedWalls(ws);
+    ws.current = o["current"] | walls().current;
+    if (ws.current < 0 || ws.current >= ws.count) ws.current = 0;
+    walls() = ws;
+    return true;
+}
+
+void saveWalls() {
+    String s;
+    wallsJson(s, false);
+    File f = LittleFS.open("/walls.json", "w");
+    if (f) { f.print(s); f.close(); }
+    walls().dirty = false;
 }
 
 void contentJson(String& out) {

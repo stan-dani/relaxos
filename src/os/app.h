@@ -15,6 +15,11 @@ public:
     virtual const Time& time() const = 0;
     // A second 480 x 800 buffer for drawing off screen (list thumbnails).
     virtual Canvas& scratch() = 0;
+    // Opens another app by name ("Weather"); the Wall's widgets use it.
+    virtual void openApp(const char* name) { (void)name; }
+    // The battery, 0..1 (-1 unknown), and whether Wi-Fi is on.
+    virtual float batteryLevel() const { return -1; }
+    virtual bool wifiOn() const { return false; }
 };
 
 class App {
@@ -41,8 +46,8 @@ public:
     // While the device sleeps: seconds until this screen needs redrawing (-1: never, it does not
     // change on its own). The Clock asks for the next minute, Weather and Calendar for the next hour.
     virtual int wakeIn(const Time& t) const { (void)t; return -1; }
-    // That wake needs Wi-Fi first (new weather, calendar).
-    virtual bool wakeNeedsNetwork() const { return false; }
+    // That wake needs Wi-Fi first (new weather, calendar). `shown`: the time on screen now.
+    virtual bool wakeNeedsNetwork(const Time& shown) const { (void)shown; return false; }
     // What is on screen, as a small number, kept through deep sleep (the chip restarts on waking).
     virtual int saveState() const { return 0; }
     virtual void restoreState(int state) { (void)state; }

@@ -18,6 +18,9 @@ struct BookInfo {
     long added = 0;     // the day it was added
 };
 
+// The book last opened in the Reader (the Wall's "continue reading"); -1 none yet.
+int& currentBook();
+
 class Library {
 public:
     virtual int count() = 0;

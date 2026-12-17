@@ -120,6 +120,11 @@ void drawIcon(Canvas& c, Icon icon, float x, float y, float size, float stroke, 
             p.dot(8.5f, 15.5f, 1.6f);
             p.dot(15.5f, 15.5f, 1.6f);
             break;
+        case Icon::Wall:  // tiles: one wide on top, two below
+            p.roundRect(3, 3, 18, 7, 2);
+            p.roundRect(3, 13, 7.5f, 8, 2);
+            p.roundRect(13.5f, 13, 7.5f, 8, 2);
+            break;
     }
 }
 

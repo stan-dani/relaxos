@@ -73,7 +73,7 @@ public:
     void setInfoBanner(const char* text);
     // While asleep: seconds until the screen needs redrawing (-1 never), and whether Wi-Fi is needed.
     int wakeIn() const { return appCount_ && !notice_ ? apps_[current_]->wakeIn(now_) : -1; }
-    bool wakeNeedsNetwork() const { return appCount_ && apps_[current_]->wakeNeedsNetwork(); }
+    bool wakeNeedsNetwork(const Time& shown) const { return appCount_ && apps_[current_]->wakeNeedsNetwork(shown); }
     // After deep sleep: draw the whole screen into the framebuffer without refreshing, to match
     // what the panel still shows; and the refresh counters to carry over.
     void renderWithoutRefresh();
@@ -97,6 +97,9 @@ public:
     // Context
     void invalidate(const Rect& r, const char* reason) override { refresh_.invalidate(r, reason); }
     void requestFull(const char* reason) override { refresh_.requestFull(reason); }
+    void openApp(const char* name) override;
+    float batteryLevel() const override { return battery_; }
+    bool wifiOn() const override { return online_; }
     const Time& time() const override { return now_; }
     Canvas& scratch() override { return scratch_; }
 

@@ -1,9 +1,16 @@
 // Weather: Now, Hourly, 5 days (live from Open-Meteo once the Sticky is online, a sample until then) and
 // Indoor, measured by the Sticky's own temperature and humidity sensor.
 #pragma once
+#include "../../core/env.h"
+#include "../ui.h"
 #include "../../os/gallery.h"
 
 namespace relax {
+
+// The forecast to show (the fetched one, or the sample), its sky and words: for the Wall too.
+const Forecast& weatherNow(const Time& t);
+Sky weatherSky(int code);
+const char* weatherCondition(int code);
 
 class WeatherApp : public GalleryApp {
 public:
@@ -11,7 +18,7 @@ public:
     Icon icon() const override { return Icon::Weather; }
     // Asleep: once an hour, with fresh data (a full refresh then: the data changes).
     int wakeIn(const Time& t) const override { return (59 - t.minute) * 60 + (60 - t.second) + 30; }
-    bool wakeNeedsNetwork() const override { return true; }
+    bool wakeNeedsNetwork(const Time&) const override { return true; }
 
 protected:
     const char* subtitle() const override;

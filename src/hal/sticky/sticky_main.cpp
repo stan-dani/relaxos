@@ -483,7 +483,7 @@ SET_LOOP_TASK_STACK_SIZE(32 * 1024);
 // previous frame, then move to now: only what changed gets a fast refresh. Weather and Calendar
 // sync first and redraw fully (their data changes); the Clock syncs its time once an hour.
 void timerWake() {
-    bool syncData = gSystem.wakeNeedsNetwork();
+    bool syncData = gSystem.wakeNeedsNetwork(gShownTime);
     bool syncTime = gShownTime.minute == 59;  // the clock drifts in deep sleep: correct it hourly
     net::begin(gSystem, gLog, syncData || syncTime);
     strncpy(gBanner, gBannerSaved, sizeof gBanner - 1);

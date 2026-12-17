@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "wall/wall_app.h"
 #include "clock/clock_app.h"
 #include "photos/photos_app.h"
 #include "notes/notes_app.h"
@@ -11,6 +12,7 @@
 namespace relax {
 
 namespace {
+WallApp gWall;
 ClockApp gClock;
 PhotosApp gPhotos;
 NotesApp gNotes;
@@ -22,6 +24,7 @@ GamesApp gGames;
 }  // namespace
 
 void registerApps(System& s) {
+    s.addApp(gWall);
     s.addApp(gClock);
     s.addApp(gPhotos);
     s.addApp(gNotes);

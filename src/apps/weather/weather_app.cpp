@@ -250,4 +250,9 @@ void WeatherApp::onMinute(Context& ctx) {
         ctx.invalidate(Rect(0, 110, kScreenW, 650), "next hour");
 }
 
+// For the Wall's widgets.
+const Forecast& weatherNow(const Time& t) { return activeForecast(t); }
+Sky weatherSky(int code) { return skyOf(code); }
+const char* weatherCondition(int code) { return conditionOf(code); }
+
 }  // namespace relax

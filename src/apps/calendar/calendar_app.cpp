@@ -252,4 +252,26 @@ void CalendarApp::drawItem(Canvas& c, int i, const Time& t) const {
     }
 }
 
+int calendarUpcoming(const Time& now, UpcomingEvent* out, int cap) {
+    Date today;
+    today.day = now.day; today.month = now.month; today.year = now.year;
+    today.weekday = weekdayOf(now.day, now.month, now.year);
+    collect(today);
+    int n = 0;
+    for (int k = 0; k < 60 && n < cap; k++) {
+        Date d = addDays(today, k);
+        const Event* ev[16];
+        int m = eventsOn(d, ev, 16);
+        for (int j = 0; j < m && n < cap; j++) {
+            const Event& e = *ev[j];
+            if (k == 0 && e.hour >= 0 && e.hour * 60 + e.minute < now.hour * 60 + now.minute) continue;  // over
+            out[n].date = d; out[n].hour = e.hour; out[n].minute = e.minute;
+            out[n].title = e.title; out[n].detail = e.detail;
+            out[n].daysAway = k;
+            n++;
+        }
+    }
+    return n;
+}
+
 }  // namespace relax

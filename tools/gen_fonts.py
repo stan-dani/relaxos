@@ -39,6 +39,8 @@ FONTS = [
     ('F78_7', 78, 7, 'abcdefghijklmnopqrstuvwxyz ’-'),  # Words face
     ('F110_7', 110, 7, '0123456789°-.'),  # Weather: big temperature
     ('F148_7', 148, 7, '0123456789:'),    # Classic face: time
+    ('F96_7', 96, 7, '0123456789:'),      # Wall: clock widgets
+    ('F64_7', 64, 7, '0123456789:'),
     ('B22_R', 22, 'LR', BOOK),            # Reader: body text
     ('B22_I', 22, 'LI', BOOK),            #   italic
     ('B22_B', 22, 'LB', BOOK),            #   bold

@@ -4,6 +4,11 @@
 
 namespace relax {
 
+int& currentBook() {
+    static int value = -1;
+    return value;
+}
+
 namespace {
 
 // The sample book: a short guide, laid out with the same reading fonts as real books.

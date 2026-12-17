@@ -20,6 +20,7 @@ button{width:100%;font:inherit;font-weight:700;padding:14px;border:0;border-radi
 </style></head><body><main>
 <h1>RelaxOS</h1><p class="status">%STATUS%</p>
 <p><a href="/content" style="font-weight:700;color:#111">Notes, to-do lists and photos →</a></p>
+<p><a href="/wall" style="font-weight:700;color:#111">Wall editor: put widgets on your walls →</a></p>
 <form method="post" action="/save">
 <fieldset><legend>Wi-Fi</legend>
 <label for="ssid">Network</label>

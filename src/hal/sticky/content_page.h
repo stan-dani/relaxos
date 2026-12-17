@@ -30,7 +30,7 @@ button.primary{background:#111;color:#fff}button.small{padding:4px 10px}
 #preview{width:240px;height:400px;border:2px solid #111;border-radius:8px;image-rendering:pixelated}
 </style></head><body><main>
 <h1>RelaxOS</h1>
-<nav><a href="/">Settings</a><a href="#notes">Notes</a><a href="#lists">To-do</a><a href="#photos">Photos</a><a href="#books">Books</a></nav>
+<nav><a href="/">Settings</a><a href="/wall">Wall</a><a href="#notes">Notes</a><a href="#lists">To-do</a><a href="#photos">Photos</a><a href="#books">Books</a></nav>
 <p class="msg" id="msg"></p>
 
 <section id="notes"><h2>Notes</h2><div id="noteList"></div>
