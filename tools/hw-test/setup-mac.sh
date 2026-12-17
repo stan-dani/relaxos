@@ -42,11 +42,11 @@ if [ "${1:-}" = "manga" ]; then
         exit 1
     fi
     VENV="$HERE/.tools/manga-venv"
-    if [ ! -x "$VENV/bin/python3" ]; then
-        echo "First time: installing Pillow and numpy into $VENV ..."
+    if ! "$VENV/bin/python3" -c "import PIL, numpy, scipy" 2>/dev/null; then
+        echo "Installing Pillow, numpy and scipy into $VENV (once) ..."
         mkdir -p "$HERE/.tools"
-        python3 -m venv "$VENV"
-        "$VENV/bin/pip" install -q --upgrade pip pillow numpy
+        [ -x "$VENV/bin/python3" ] || python3 -m venv "$VENV"
+        "$VENV/bin/pip" install -q --upgrade pip pillow numpy scipy
     fi
     mkdir -p "$HERE/books"
     "$VENV/bin/python3" "$HERE/rlx_manga.py" "$@" --out "$HERE/books"

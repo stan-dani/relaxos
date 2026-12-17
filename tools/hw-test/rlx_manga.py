@@ -73,6 +73,33 @@ def gutters(profile, min_gap):
     return out
 
 
+def longest_runs(m):
+    """For each row of a boolean array, its longest run of True."""
+    out = np.zeros(m.shape[0], dtype=int)
+    for i, row in enumerate(m):
+        if not row.any():
+            continue
+        d = np.diff(np.concatenate(([0], row.view(np.int8), [0])))
+        starts, ends = np.where(d == 1)[0], np.where(d == -1)[0]
+        out[i] = (ends - starts).max()
+    return out
+
+
+def frame_gaps(m, min_gap):
+    """Gutters a speech bubble crosses: a panel's bottom frame line, a band with little ink, the
+    next panel's top frame line. Returns (start, end) of such bands."""
+    n, width = m.shape
+    frame = longest_runs(m) >= 0.25 * width
+    ink = m.mean(axis=1)
+    out, last = [], None
+    for i in range(n):
+        if frame[i]:
+            if last is not None and min_gap <= i - last - 1 <= 60 and ink[last + 1:i].max() < 0.4 and ink[last + 1:i].mean() < 0.2:
+                out.append((last + 1, i))
+            last = i
+    return out
+
+
 def cut(a, box, page_w, page_h, rtl, depth=0):
     """Recursive X-Y cut along white gutters. Returns panel boxes in reading order."""
     box = trim(a, box)
@@ -86,7 +113,7 @@ def cut(a, box, page_w, page_h, rtl, depth=0):
     # A line is a gutter if (almost) no ink crosses it.
     row_empty = m.mean(axis=1) < 0.004
     col_empty = m.mean(axis=0) < 0.004
-    rows = gutters(row_empty, gap)
+    rows = gutters(row_empty, gap) or frame_gaps(m, gap)
     if rows:  # top to bottom first
         cuts = [y0] + [y0 + (s + e) // 2 for s, e in rows] + [y1]
         parts = [(x0, cuts[i], x1, cuts[i + 1]) for i in range(len(cuts) - 1)]
@@ -101,29 +128,110 @@ def cut(a, box, page_w, page_h, rtl, depth=0):
     return [box]
 
 
+def blobs(a):
+    """Separate drawings on the page: connected ink (slightly thickened so a frame's gaps close)."""
+    from scipy import ndimage
+    m = ndimage.binary_dilation(ink_mask(a), iterations=2)
+    lab, n = ndimage.label(m)
+    return [(sl[1].start, sl[0].start, sl[1].stop, sl[0].stop) for sl in ndimage.find_objects(lab) if sl]
+
+
+def reading_order(boxes, rtl, tol):
+    """Orders panel boxes like a reader: split into bands no panel crosses (top first), else into
+    columns (right first for manga), and so on inside each."""
+    if len(boxes) <= 1:
+        return boxes
+    for axis in (1, 0):  # rows, then columns
+        b = sorted(boxes, key=lambda q: q[axis])
+        groups, cur, end = [], [b[0]], b[0][axis + 2]
+        for q in b[1:]:
+            if q[axis] >= end - tol:
+                groups.append(cur)
+                cur, end = [q], q[axis + 2]
+            else:
+                cur.append(q)
+                end = max(end, q[axis + 2])
+        groups.append(cur)
+        if len(groups) > 1:
+            if axis == 0 and rtl:
+                groups.reverse()
+            return [q for g in groups for q in reading_order(g, rtl, tol)]
+    return sorted(boxes, key=lambda q: (q[1], -q[0] if rtl else q[0]))
+
+
 def panels_of(img, rtl):
-    """The panels of one page, in reading order; small bits (page numbers, specks) are dropped."""
+    """The panels of one page, in reading order; small bits (page numbers, specks) are dropped.
+    Panels are the big separate drawings on the page (a speech bubble that crosses a gutter stays
+    with its panel); ones still joined are cut along clean white gutters."""
     a = np.asarray(img)
     h, w = a.shape
-    boxes = cut(a, (0, 0, w, h), w, h, rtl)
+    big = 0.02 * w * h
+    found = [b for b in blobs(a) if (b[2] - b[0]) * (b[3] - b[1]) >= big]
+    # Drop boxes inside another one (a bubble drawn over a panel's frame).
+    found = [b for b in found if not any(o != b and o[0] <= b[0] and o[1] <= b[1] and o[2] >= b[2] and o[3] >= b[3] for o in found)]
+    boxes = [p for b in found for p in cut(a, b, w, h, rtl)]
     min_side = 0.06 * min(w, h)
-    keep = [b for b in boxes if (b[2] - b[0]) >= min_side and (b[3] - b[1]) >= min_side]
-    return keep or ([trim(a, (0, 0, w, h))] if trim(a, (0, 0, w, h)) else [])
+    boxes = [b for b in boxes if (b[2] - b[0]) >= min_side and (b[3] - b[1]) >= min_side
+             and ink_mask(a[b[1]:b[3], b[0]:b[2]]).mean() >= 0.03]  # not a near-empty strip
+    if not boxes:
+        t = trim(a, (0, 0, w, h))
+        return [t] if t else []
+    return reading_order(boxes, rtl, tol=int(0.02 * h))
 
 
 def fit_parts(box, rtl):
-    """Splits a panel that would be shown too small into two halves (with a little overlap)."""
+    """Splits a panel that would be shown small: a wide one (it would fill under half the screen's
+    height) into a right and a left part, a very tall one into top and bottom, with some overlap."""
     x0, y0, x1, y1 = box
     bw, bh = x1 - x0, y1 - y0
-    s = min(W / bw, H / bh)
-    if s >= 0.5:
-        return [box]
-    if bh >= bw:  # tall: top and bottom
+    if bw / bh > 2.2 and W / bw < 0.6:  # wide, and shown at under 60%: text would be too small
+        n = 3 if bw / bh > 3.6 else 2
+        step, ov = bw / n, bw // 10
+        parts = [(max(x0, int(x0 + k * step) - ov), y0, min(x1, int(x0 + (k + 1) * step) + ov), y1) for k in range(n)]
+        return parts[::-1] if rtl else parts
+    if bh / bw > 2.4 * H / W:  # very tall
         mid, ov = y0 + bh // 2, bh // 12
         return [(x0, y0, x1, mid + ov), (x0, mid - ov, x1, y1)]
-    mid, ov = x0 + bw // 2, bw // 12
-    halves = [(x0, y0, mid + ov, y1), (mid - ov, y0, x1, y1)]
-    return halves[::-1] if rtl else halves
+    return [box]
+
+
+GAP = 18  # between panels stacked on one screen
+
+
+def screens(crops):
+    """Groups a page's panels into screens: wide panels that fill only part of the screen's height
+    are stacked (in reading order) while they fit, so there is less tapping and white space."""
+    out, cur, used = [], [], 0
+    for im in crops:
+        s = min(W / im.width, 2.0)
+        hh = im.height * s
+        stackable = hh <= 0.62 * H and s <= H / im.height
+        if stackable and cur and used + GAP + hh <= H:
+            cur.append(im); used += GAP + hh
+            continue
+        if cur:
+            out.append(cur)
+        cur, used = [im], hh if stackable else H + 1
+    if cur:
+        out.append(cur)
+    return out
+
+
+def screen_bits(group):
+    """One screen: a single panel fitted to it, or several stacked, each as wide as the screen."""
+    if len(group) == 1:
+        return to_bits(group[0], W, H)
+    sized = []
+    for im in group:
+        s = min(W / im.width, 2.0)
+        sized.append(im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS))
+    total = sum(i.height for i in sized) + GAP * (len(sized) - 1)
+    canvas = Image.new('L', (W, H), 255)
+    y = max(0, (H - total) // 2)
+    for i in sized:
+        canvas.paste(i, ((W - i.width) // 2, y))
+        y += i.height + GAP
+    return to_bits(canvas, W, H)
 
 
 def to_bits(img, w, h):
@@ -186,10 +294,11 @@ def main():
             if n == 0 and len(boxes) > 1:  # the cover is one picture, not panels
                 boxes = [trim(np.asarray(half), (0, 0, half.width, half.height))]
             first = len(blobs)
-            for b in boxes:
-                blobs.append(to_bits(half.crop(b), W, H))
-            table.append((first, len(boxes)))
-        print(f'\rpage {n + 1}/{len(pages)}: {len(blobs)} panels', end='', flush=True)
+            groups = screens([half.crop(b) for b in boxes])
+            for g in groups:
+                blobs.append(screen_bits(g))
+            table.append((first, len(groups)))
+        print(f'\rpage {n + 1}/{len(pages)}: {len(blobs)} screens', end='', flush=True)
     print()
 
     rlx = os.path.join(args.out, safe + '.rlx')
@@ -208,7 +317,7 @@ def main():
         f.write(struct.pack('<H', len(text)) + text)
         f.write(b'RCV1' + struct.pack('<HH', COV_W, COV_H) + cover)
     size = os.path.getsize(rlx)
-    print(f'{rlx}: {len(table)} pages, {len(blobs)} panels, {size / 1e6:.1f} MB')
+    print(f'{rlx}: {len(table)} pages, {len(blobs)} screens, {size / 1e6:.1f} MB')
 
 
 if __name__ == '__main__':
