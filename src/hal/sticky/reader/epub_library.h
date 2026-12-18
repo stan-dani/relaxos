@@ -19,6 +19,9 @@ void listJson(String& out);
 // A safe file name for an uploaded book ("My Book.epub" -> "/books/My Book.epub"); "" if not an EPUB.
 String bookPath(const String& uploadName);
 bool remove(const String& name);
+// The black-and-white cover of the book with this file name ("" if it has none):
+// "RCV1", width and height (2 bytes each, little-endian), then 1 bit a pixel, 1 = black.
+String coverFile(const String& name);
 
 }  // namespace reader
 }  // namespace relax

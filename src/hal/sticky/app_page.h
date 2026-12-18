@@ -38,7 +38,7 @@ h1{margin:22px 0 0;font-size:32px;font-weight:800;letter-spacing:-.8px;line-heig
 .seg button[aria-selected=true]{background:var(--ink);color:#fff;font-weight:700}
 .bar{height:8px;border:2px solid var(--ink);border-radius:5px;overflow:hidden}.bar div{height:100%;background:var(--ink)}
 .thin{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.thin div{height:100%;background:var(--ink)}
-.cover{flex:none;width:46px;height:68px;border-radius:5px;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font:700 8px/1.15 Georgia,serif;padding:4px;overflow:hidden;overflow-wrap:anywhere}
+.cover{flex:none;width:46px;height:68px;border-radius:5px;background:var(--ink);border:1.5px solid var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font:700 8px/1.15 Georgia,serif;padding:4px;overflow:hidden;overflow-wrap:anywhere}
 .book{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .book .t{font-size:15px;font-weight:700}.book .m{font-size:13px;color:var(--grey);margin-top:2px}
 .tag{font:700 10px Inter,sans-serif;letter-spacing:1px;padding:2px 6px;border-radius:8px;background:var(--ink);color:#fff;vertical-align:2px}
@@ -344,10 +344,23 @@ function renderBooks(){
  const list=books.books.filter(b=>!!b.manga==manga),nb=books.books.filter(b=>!b.manga).length,nm=books.books.length-nb;
  $('tabBooks').textContent='Books · '+nb;$('tabManga').textContent='Manga · '+nm;
  $('books').innerHTML=list.map(b=>{const t=b.title||b.name.replace(/\.(epub|rlx)$/,'').replace(/_/g,' '),p=b.permille>0?b.permille/10:0;
-  return `<div class="book"><div class="cover">${esc(t)}</div><div style="flex:1;min-width:0"><div class="t">${esc(t)}${b.reading?' <span class="tag">READING</span>':''}</div><div class="m">${esc(b.author||(b.manga?'Manga':''))}${b.author||b.manga?' · ':''}${p>=99.5?'finished':b.permille<0?'new':ago(b.lastRead)}</div><div class="thin" style="margin-top:8px"><div style="width:${p}%"></div></div></div><button class="icon" aria-label="Delete ${esc(t)}" onclick="delBook('${encodeURIComponent(b.name)}','${esc(t)}')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>`}).join('')||`<p class="hint" style="padding:12px 0">No ${manga?'manga':'books'} yet.</p>`;
+  return `<div class="book"><div class="cover" data-cover="${esc(b.name)}">${esc(t)}</div><div style="flex:1;min-width:0"><div class="t">${esc(t)}${b.reading?' <span class="tag">READING</span>':''}</div><div class="m">${esc(b.author||(b.manga?'Manga':''))}${b.author||b.manga?' · ':''}${p>=99.5?'finished':b.permille<0?'new':ago(b.lastRead)}</div><div class="thin" style="margin-top:8px"><div style="width:${p}%"></div></div></div><button class="icon" aria-label="Delete ${esc(t)}" onclick="delBook('${encodeURIComponent(b.name)}','${esc(t)}')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>`}).join('')||`<p class="hint" style="padding:12px 0">No ${manga?'manga':'books'} yet.</p>`;
+ loadCovers();
  $('bookCount').textContent='On the '+(books.card?'card':'Sticky')+': '+nb+' books, '+nm+' manga';
  $('bookFree').textContent=books.card?(books.free/1073741824).toFixed(1)+' GB free':Math.round(books.free/1024)+' KB free';
 }
+// Covers: the Reader's black-and-white .cov files ("RCV1", w, h, 1 bit a pixel), drawn into an image.
+const covers={};
+async function coverURL(name){
+ if(name in covers)return covers[name];
+ covers[name]=null;
+ try{const r=await fetch('/api/cover?name='+encodeURIComponent(name));if(!r.ok)return null;
+  const b=new Uint8Array(await r.arrayBuffer());if(String.fromCharCode(...b.slice(0,4))!='RCV1')return null;
+  const w=b[4]|b[5]<<8,h=b[6]|b[7]<<8,st=(w+7)>>3,c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d'),im=g.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=(b[8+y*st+(x>>3)]&(0x80>>(x&7)))?20:255,j=(y*w+x)*4;im.data[j]=im.data[j+1]=im.data[j+2]=v;im.data[j+3]=255}
+  g.putImageData(im,0,0);return covers[name]=c.toDataURL()}catch(e){return null}}
+async function loadCovers(){for(const el of document.querySelectorAll('[data-cover]')){const u=await coverURL(el.dataset.cover);if(u){el.style.background='url('+u+') center/cover';el.textContent=''}}}
 async function addBooks(files){
  for(const f of files){
   if(/\.(cbz|zip)$/i.test(f.name)){toast('Turn manga into .rlx first: bash setup-mac.sh manga "'+f.name+'"');continue}
@@ -416,7 +429,7 @@ function saveWifi(){const ssid=$('sNetManual').value.trim()||$('sNet').value;if(
 function savePlace(){saveSettings({city:$('sCity').value,lat:parseFloat($('sLat').value),lon:parseFloat($('sLon').value),tz:$('sTz').value},'Saved. New weather in a moment.')}
 async function findCity(){const q=$('sCity').value.trim();if(!q)return;try{const r=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(q))).json();const p=r.results&&r.results[0];if(!p)return toast('No place called '+q+'.');$('sCity').value=p.name;$('sLat').value=p.latitude.toFixed(4);$('sLon').value=p.longitude.toFixed(4);toast('Found '+p.name+(p.country?', '+p.country:'')+'.')}catch(e){toast('Could not search: type latitude and longitude instead.')}}
 
-show();loadStatus();loadBooks().then(()=>{const b=books&&books.books.find(x=>x.reading);if(!b)return;const t=b.title||b.name;$('readingCard').classList.remove('hidden');$('rcCover').textContent=t;$('rcTitle').textContent=t;$('rcMeta').textContent=Math.max(0,Math.round(b.permille/10))+'% read · '+ago(b.lastRead);$('rcBar').style.width=Math.max(0,b.permille/10)+'%'});
+show();loadStatus();loadBooks().then(()=>{const b=books&&books.books.find(x=>x.reading);if(!b)return;const t=b.title||b.name;$('readingCard').classList.remove('hidden');$('rcCover').textContent=t;$('rcCover').dataset.cover=b.name;loadCovers();$('rcTitle').textContent=t;$('rcMeta').textContent=Math.max(0,Math.round(b.permille/10))+'% read · '+ago(b.lastRead);$('rcBar').style.width=Math.max(0,b.permille/10)+'%'});
 setInterval(()=>{if(!document.hidden&&(location.hash||'#home')=='#home')loadStatus()},20000);
 </script>
 </body></html>

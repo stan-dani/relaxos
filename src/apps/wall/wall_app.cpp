@@ -439,6 +439,18 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
                 y += rowH;
             }
         } else {
+            // The Reader shows the book's cover beside the text when there is room.
+            if (w.kind == WidgetKind::Reader && !small && library().count() > 0 && room >= 100 && in.w >= 190) {
+                int ch = room, cw = ch * 2 / 3;
+                if (cw > in.w * 2 / 5) { cw = in.w * 2 / 5; ch = cw * 3 / 2; }
+                int b = currentBook();
+                if (b < 0 || b >= library().count()) b = 0;
+                if (library().drawCover(b, c, in.x, y, cw, ch)) {
+                    c.strokeRoundRect(in.x + 1.0f, y + 1.0f, cw - 2.0f, ch - 2.0f, 4, 2, gCol);
+                    in.x += cw + 12;
+                    in.w -= cw + 12;
+                }
+            }
             // The main thing as big as fits; the lines below it as room allows.
             int iconW = d.sky && !small ? 0 : 0;
             int wantLines = small ? 0 : (d.lineCount + (d.bar ? 1 : 0));

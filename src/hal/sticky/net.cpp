@@ -600,6 +600,15 @@ void startServer() {
         reader::listJson(out);
         gServer.send(200, "application/json", out);
     });
+    gServer.on("/api/cover", HTTP_GET, []() {  // a book's cover, as the Reader keeps it
+        keepAwake();
+        String path = reader::coverFile(gServer.arg("name"));
+        File f = path.length() ? reader::files().open(path, "r") : File();
+        if (!f) { gServer.send(404, "text/plain", "No cover"); return; }
+        gServer.sendHeader("Cache-Control", "max-age=86400");
+        gServer.streamFile(f, "application/octet-stream");
+        f.close();
+    });
     gServer.on("/api/book/delete", HTTP_POST, []() {
         logRequest();
         bool ok = reader::remove(gServer.arg("name"));

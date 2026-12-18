@@ -504,6 +504,13 @@ String bookPath(const String& uploadName) {
     return String(kDir) + "/" + safe + ext;
 }
 
+String coverFile(const String& name) {
+    if (name.indexOf('/') >= 0) return "";
+    int dot = name.lastIndexOf('.');
+    String path = String(kDir) + "/" + (dot > 0 ? name.substring(0, dot) : name) + ".cov";
+    return store().exists(path) ? path : String("");
+}
+
 bool remove(const String& name) {
     if (name.indexOf('/') >= 0 || (!name.endsWith(".epub") && !name.endsWith(".rlx"))) return false;
     bool ok = store().remove(String(kDir) + "/" + name);
