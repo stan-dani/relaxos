@@ -22,7 +22,8 @@ public:
     void onMinute(Context& ctx) override;
     bool busy() const override { return playing_; }
     int partialsBeforeFull() const override;
-    int wakeIn(const Time& t) const override { (void)t; return 600; }
+    // Asleep: wake at the next round ten minutes (:00, :10, …), when the scene steps on.
+    int wakeIn(const Time& t) const override { return (9 - t.minute % 10) * 60 + (60 - t.second); }
     int saveState() const override { return scene_ | speed_ << 4 | fullEvery_ << 6 | (frame_ & 0xFFFF) << 8; }
     void restoreState(int s) override {
         scene_ = s & 15; speed_ = s >> 4 & 3; fullEvery_ = s >> 6 & 3; frame_ = s >> 8;
