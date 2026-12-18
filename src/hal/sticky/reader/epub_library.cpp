@@ -453,6 +453,14 @@ void begin(bool card) {
 fs::FS& files() { return store(); }
 void refresh() { gBooks.scan(); choose(); }
 
+long today() {
+    time_t t = time(nullptr);
+    if (t < 1700000000) return 0;
+    struct tm tm;
+    localtime_r(&t, &tm);
+    return dayNumber(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+}
+
 void listJson(String& out) {
     out = "{\"books\":[";
     for (int i = 0; i < gBooks.books(); i++) {
@@ -461,11 +469,19 @@ void listJson(String& out) {
         String n = gBooks.file(i);
         n.replace("\\", "\\\\");
         n.replace("\"", "\\\"");
-        out += "{\"name\":\"" + n + "\",\"size\":" + String(f ? (unsigned long)f.size() : 0UL) + "}";
+        BookInfo info;
+        gBooks.info(i, info);
+        auto js = [](String s) { s.replace("\\", "\\\\"); s.replace("\"", "\\\""); return s; };
+        out += "{\"name\":\"" + n + "\",\"size\":" + String(f ? (unsigned long)f.size() : 0UL) +
+               ",\"title\":\"" + js(gBooks.title(i)) + "\",\"author\":\"" + js(info.author ? info.author : "") +
+               "\",\"chapters\":" + String(info.chapters) + ",\"permille\":" + String(info.permille) +
+               ",\"lastRead\":" + String(info.lastRead) + ",\"manga\":" + (gBooks.fullScreen(i) ? "true" : "false") +
+               ",\"reading\":" + (currentBook() == i ? "true" : "false") + "}";
         if (f) f.close();
     }
     uint64_t total = gOnCard ? SD.totalBytes() : LittleFS.totalBytes(), used = gOnCard ? SD.usedBytes() : LittleFS.usedBytes();
-    out += "],\"free\":" + String((double)(total - used), 0) + ",\"card\":" + (gOnCard ? "true" : "false") + "}";
+    out += "],\"free\":" + String((double)(total - used), 0) + ",\"card\":" + (gOnCard ? "true" : "false") +
+           ",\"today\":" + String(today()) + "}";
 }
 
 String bookPath(const String& uploadName) {

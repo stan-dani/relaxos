@@ -35,7 +35,7 @@ select,input[type=text]{display:block;width:100%;box-sizing:border-box;margin-to
 .hint{font-size:13px;color:#555;text-align:center;margin-top:8px}
 @media(max-width:760px){main>section{order:-1}}
 </style></head><body>
-<header><div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap"><h1>Wall editor</h1><a href="/">Settings</a><a href="/content">Notes, lists, photos</a></div>
+<header><div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap"><h1>Wall editor</h1><a href="/#wall">← Back to setup</a></div>
 <nav id="tabs"></nav>
 <div style="display:flex;gap:8px"><button onclick="save(true)">Preview on Sticky</button><button class="primary" onclick="save(false)">Save</button></div></header>
 <p class="msg" id="msg"></p>
@@ -55,7 +55,7 @@ const BLURB={boxes:'Your widgets in outlined boxes, placed where you want.',bent
  poster:'The time, the temperature and the next event, as big as they go.',planner:'A diary page: the day, its hours with your events, to-dos and a bookmark.',timeline:'The next 15 hours down a line, events on it, the weather beside it.',dials:'Rings for the day, battery, your book and the to-dos.'};
 function msg(t){$('msg').textContent=t}
 async function load(){
-  try{const r=await fetch('/api/walls');data=await r.json();cur=data.current||0}catch(e){msg('Could not reach the Sticky.');return}
+  try{const r=await fetch('/api/walls');data=await r.json();cur=data.current||0;if(location.hash){const h=+location.hash.slice(1);if(h>=0&&h<data.walls.length)cur=h}}catch(e){msg('Could not reach the Sticky.');return}
   if(!data.walls.length)data.walls=[{name:'Wall',style:'boxes',show:127,widgets:[]}];
   data.styles=data.styles||[];
   fitScale();render();

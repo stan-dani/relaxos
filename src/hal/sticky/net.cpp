@@ -15,6 +15,7 @@
 #include "settings_page.h"
 #include "content_page.h"
 #include "wall_page.h"
+#include "app_page.h"
 #include "../../core/wall.h"
 #include "storage.h"
 #include "battery_log.h"
@@ -353,9 +354,147 @@ bool readBodyArray(JsonDocument& doc) {
     return true;
 }
 
+// ---- The setup app (app_page.h): status, settings and actions as JSON ----
+void handleApp() {
+    logRequest();
+    gServer.sendHeader("Cache-Control", "no-cache");
+    gServer.send_P(200, "text/html; charset=utf-8", kAppPage);
+}
+
+void handleStatus() {
+    keepAwake();
+    JsonDocument d;
+    if (gSystem) {
+        d["battery"] = gSystem->battery();
+        d["app"] = gSystem->currentAppName();
+    }
+    const Walls& ws = walls();
+    if (ws.count > 0) {
+        const WallRec& w = ws.walls[ws.current < ws.count ? ws.current : 0];
+        d["wall"] = w.name;
+        d["wallStyle"] = wallStyleInfo(w.style).label;
+    }
+    d["online"] = gConnected;
+    d["setupNetwork"] = gApOn;
+    d["ssid"] = gConnected ? WiFi.SSID() : gSettings.ssid;
+    d["ip"] = gConnected ? WiFi.localIP().toString() : (gApOn ? WiFi.softAPIP().toString() : String(""));
+    int32_t left = (int32_t)(gAwakeUntil - millis());
+    d["awakeMin"] = left > 0 ? (left + 59999) / 60000 : 0;
+    const Forecast& f = forecast();
+    if (f.updatedAt >= 0) {
+        char t[8];
+        snprintf(t, sizeof t, "%02ld:%02ld", f.updatedAt / 60, f.updatedAt % 60);
+        d["lastSync"] = t;
+        d["temp"] = f.temperature;
+    }
+    Time now;
+    if (localTime(now)) {
+        char t[8];
+        snprintf(t, sizeof t, "%02d:%02d", now.hour, now.minute);
+        d["time"] = t;
+        d["hour"] = now.hour;
+    }
+    d["city"] = gSettings.city;
+    d["version"] = "RelaxOS · built " __DATE__;
+    String out;
+    serializeJson(d, out);
+    gServer.send(200, "application/json", out);
+}
+
+void handleSettingsGet() {
+    keepAwake();
+    JsonDocument d;
+    d["ssid"] = gSettings.ssid;
+    d["hasPassword"] = gSettings.password.length() > 0;
+    d["city"] = gSettings.city;
+    d["lat"] = gSettings.latitude;
+    d["lon"] = gSettings.longitude;
+    d["tzName"] = gSettings.tzName;
+    d["ics"] = gSettings.calendarUrl;
+    d["sleep"] = gSettings.sleepMinutes;
+    JsonArray nets = d["networks"].to<JsonArray>();
+    int n = WiFi.scanComplete();
+    for (int i = 0; i < n; i++) {
+        String name = WiFi.SSID(i);
+        bool dup = !name.length();
+        for (JsonVariant v : nets) dup |= v["ssid"].as<String>() == name;
+        if (dup) continue;
+        JsonObject o = nets.add<JsonObject>();
+        o["ssid"] = name;
+        o["rssi"] = WiFi.RSSI(i);
+    }
+    if (n > 0) WiFi.scanDelete();
+    if (n != WIFI_SCAN_RUNNING) WiFi.scanNetworks(true);  // a fresh list for the next look
+    String out;
+    serializeJson(d, out);
+    gServer.send(200, "application/json", out);
+}
+
+void handleSettingsPost() {
+    logRequest();
+    JsonDocument d;
+    if (deserializeJson(d, gServer.arg("plain")) || !d.is<JsonObject>()) {
+        gServer.send(400, "text/plain", "Expected the settings");
+        return;
+    }
+    String ssid = d["ssid"].is<const char*>() ? d["ssid"].as<String>() : gSettings.ssid;
+    String pass = d["password"] | "";
+    bool wifiChanged = ssid != gSettings.ssid || pass.length();
+    gSettings.ssid = ssid;
+    if (pass.length()) gSettings.password = pass;
+    if (d["city"].is<const char*>()) gSettings.city = d["city"].as<String>();
+    if (d["lat"].is<float>()) gSettings.latitude = d["lat"];
+    if (d["lon"].is<float>()) gSettings.longitude = d["lon"];
+    if (d["tz"].is<const char*>()) {  // "Europe/Prague|CET-1CEST,M3.5.0,M10.5.0/3"
+        String v = d["tz"].as<String>();
+        int bar = v.indexOf('|');
+        if (bar > 0) { gSettings.tzName = v.substring(0, bar); gSettings.tz = v.substring(bar + 1); }
+    }
+    if (d["ics"].is<const char*>()) gSettings.calendarUrl = d["ics"].as<String>();
+    if (d["sleep"].is<int>()) gSettings.sleepMinutes = d["sleep"];
+    bool ok = saveSettings();
+    gNextWeather = millis() + 1000;
+    gNextCalendar = millis() + 3000;
+    if (ok) {
+        setenv("TZ", gSettings.tz.c_str(), 1);
+        tzset();
+        if (wifiChanged) { gRestartAt = true; gRestartMs = millis() + 1500; }
+    }
+    gServer.send(ok ? 200 : 500, "application/json",
+                 ok ? (wifiChanged ? "{\"restart\":true}" : "{\"restart\":false}") : "{\"error\":\"storage\"}");
+}
+
+// The setup app's quick buttons.
+void handleDo() {
+    logRequest();
+    String what = gServer.arg("what");
+    if (what == "refresh") {
+        if (gSystem) gSystem->requestFull("from the setup app");
+    } else if (what == "sync") {
+        gNextWeather = millis() + 300;
+        gNextCalendar = millis() + 1500;
+    } else if (what == "awake") {
+        gAwakeUntil = millis() + 15UL * 60 * 1000;
+        gWebOn = true;
+    } else if (what == "sleep") {
+        if (gSystem) gSystem->requestSleep();
+    } else if (what == "open") {
+        if (gSystem) gSystem->openApp(gServer.arg("app").c_str());
+    } else {
+        gServer.send(400, "text/plain", "Unknown action");
+        return;
+    }
+    gServer.send(200, "text/plain", "ok");
+}
+
 void startServer() {
     if (gServerOn) return;
-    gServer.on("/", HTTP_GET, handleRoot);
+    gServer.on("/", HTTP_GET, handleApp);
+    gServer.on("/settings", HTTP_GET, handleRoot);  // the old one-page settings form
+    gServer.on("/api/status", HTTP_GET, handleStatus);
+    gServer.on("/api/settings", HTTP_GET, handleSettingsGet);
+    gServer.on("/api/settings", HTTP_POST, handleSettingsPost);
+    gServer.on("/api/do", HTTP_POST, handleDo);
     gServer.on("/save", HTTP_POST, handleSave);
     gServer.on("/content", HTTP_GET, []() {
         logRequest();

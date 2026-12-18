@@ -7,7 +7,7 @@ designs, then one design full screen. See [docs/PLAN.md](docs/PLAN.md).
 
 **Status: phases 0–4 done, phase 5 (power and polish) in progress; open work is in the GitHub
 issues.** It runs on the Sticky: Wi-Fi settings and content pages, weather, an ICS calendar, a
-battery log, light and deep sleep. Walls are laid out in the browser (`/wall` on the Sticky).
+battery log, light and deep sleep. Everything is set up from the browser: open `http://relaxos.local` for the setup app (Home, Wall, Library, Lists, Settings; save it to your home screen).
 Reader shows EPUB books (memory card or internal) on a cover carousel with each book's own cover
 in black and white; add books on the content page or with `bash setup-mac.sh books <address>`. Games has
 Chess, 2048 and six of Simon Tatham's puzzles (Sudoku, Mines, Pattern, Light Up, Bridges, Net).
