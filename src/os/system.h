@@ -39,6 +39,7 @@ public:
     void forceFull(const char* reason);
 
     // Raw input from the hardware layer. `ms` is a monotonic millisecond clock.
+    uint32_t ms() const override { return now_ms_; }
     void touchDown(int x, int y, uint32_t ms) { now_ms_ = ms; input_.touchDown(x, y, ms); }
     void touchMove(int x, int y, uint32_t ms) { now_ms_ = ms; input_.touchMove(x, y, ms); }
     void touchUp(int x, int y, uint32_t ms);

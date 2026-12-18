@@ -1,9 +1,10 @@
-// Drift: a slow ambient scene, the e-paper answer to colour cycling. Three dithered scenes (Lake,
-// Rain, Night) where one part moves: clouds drift and the water ripples, rain falls, stars
-// twinkle. A new frame every few seconds, redrawing only the part that moves. It plays for a few
+// Drift: a slow ambient scene, the e-paper answer to colour cycling. Four dithered scenes (Lake,
+// Rain, Snow, Night) where one part moves: clouds drift and the water ripples, rain falls, snow
+// drifts down, stars twinkle. A new frame every few seconds, redrawing only the part that moves. It plays for a few
 // minutes after you open it or tap, then rests (so the Sticky can sleep); while asleep the scene
 // still changes every 10 minutes (the sun and moon follow the real time).
-// Tap: play / pause. Button 3 or swipe: next scene.
+// Tap: play / pause. Button 3 or swipe: next scene. Button 1: speed (fast: a new frame as soon
+// as the screen has shown the last one, about one a second; 1.5 s; 3 s).
 #pragma once
 #include "../../os/app.h"
 
@@ -19,17 +20,22 @@ public:
     void onMinute(Context& ctx) override;
     bool busy() const override { return playing_; }
     int wakeIn(const Time& t) const override { (void)t; return 600; }
-    int saveState() const override { return scene_ | (frame_ & 0xFFFF) << 4; }
-    void restoreState(int s) override { scene_ = s & 15; frame_ = s >> 4; if (scene_ > 2) scene_ = 0; }
+    int saveState() const override { return scene_ | speed_ << 4 | (frame_ & 0xFFFF) << 8; }
+    void restoreState(int s) override {
+        scene_ = s & 15; speed_ = s >> 4 & 15; frame_ = s >> 8;
+        if (scene_ > 3) scene_ = 0;
+        if (speed_ > 2) speed_ = 0;
+    }
 
 private:
     void start(Context& ctx);
     void step(Context& ctx);
-    int scene_ = 0;        // 0 Lake, 1 Rain, 2 Night
+    int scene_ = 0;        // 0 Lake, 1 Rain, 2 Snow, 3 Night
+    int speed_ = 0;        // 0 fast, 1 every 1.5 s, 2 every 3 s
     int frame_ = 0;        // advances every few seconds while playing, and on each timed wake
     bool playing_ = false;
-    long startedAt_ = -1;  // seconds since midnight
-    long lastFrame_ = -1;
+    uint32_t startedAt_ = 0;  // ms
+    uint32_t lastFrame_ = 0;
     int sinceFull_ = 0;    // partial frames since the last full refresh (ghosting)
 };
 

@@ -20,6 +20,8 @@ public:
     // The battery, 0..1 (-1 unknown), and whether Wi-Fi is on.
     virtual float batteryLevel() const { return -1; }
     virtual bool wifiOn() const { return false; }
+    // Milliseconds since start (for apps that pace something: Drift's frames).
+    virtual uint32_t ms() const { return 0; }
 };
 
 class App {
