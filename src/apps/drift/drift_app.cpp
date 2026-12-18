@@ -38,6 +38,21 @@ float ridge(float x, float scale, int seed) {
     return smooth(x / scale + seed * 17) * 0.6f + smooth(x / (scale * 0.37f) + seed * 31) * 0.3f +
            smooth(x / (scale * 0.13f) + seed * 7) * 0.1f;
 }
+// The ridges are the same every time: worked out once into a table (x or y 0..799), so building
+// a scene's map is a look-up per pixel instead of six noise calls.
+enum RidgeId { kLakeFar, kLakeNear, kRainHill, kSnowHill, kNightHill, kFallsLight, kFallsWallL, kFallsWallR, kFallsCanopy, kRidges };
+const float kRidgeArgs[kRidges][2] = {{140, 1}, {90, 2}, {120, 3}, {150, 8}, {110, 5}, {60, 11}, {70, 12}, {70, 13}, {45, 14}};
+int16_t gRidge[kRidges][800];
+bool gRidgeReady = false;
+float ridgeAt(int id, int v) {
+    if (!gRidgeReady) {
+        for (int i = 0; i < kRidges; i++)
+            for (int k = 0; k < 800; k++) gRidge[i][k] = (int16_t)(ridge((float)k, kRidgeArgs[i][0], (int)kRidgeArgs[i][1]) * 1000);
+        gRidgeReady = true;
+    }
+    return gRidge[id][v < 0 ? 0 : v > 799 ? 799 : v] / 1000.0f;
+}
+
 float sinf_(float x) {  // no libm in the wasm build: a small sine
     const float pi = 3.14159265f;
     x = x - (int)(x / (2 * pi)) * 2 * pi;
@@ -115,12 +130,13 @@ int lakeGrey(int x, int y, int slow, const Time& t) {
         for (int k = 0; k < 3; k++) {
             float cx = (float)(((int)(k * 190 + shift * (1 + k * 0.4f))) % 700) - 110, cy = 120.0f + k * 55;
             float ex = (x - cx) / (90 + k * 20), ey = (y - cy) / 30.0f;
+            if (ex * ex + ey * ey * 0.8f >= 1) continue;  // far from this cloud
             float bump = 0.35f * smooth(x / 23.0f + k * 9);
             float r2 = ex * ex + ey * ey * (y < cy ? 1.6f - bump : 3.0f);
             if (r2 < 1) g = r2 > 0.8f || y > cy + 14 ? (night ? 120 : 175) : (night ? 150 : 250);
         }
-        float far = 360 + ridge((float)x, 140, 1) * 70;
-        float nearR = 430 + ridge((float)x, 90, 2) * 60;
+        float far = 360 + ridgeAt(kLakeFar, x) * 70;
+        float nearR = 430 + ridgeAt(kLakeNear, x) * 60;
         if (y > far) g = night ? 40 : 150;
         if (y > nearR) g = night ? 15 : 70;
         return g;
@@ -131,7 +147,7 @@ int lakeGrey(int x, int y, int slow, const Time& t) {
 
 int rainGrey(int x, int y) {
     if (y < 420) return 95 + y / 12;
-    if (y < 470 + (int)(ridge((float)x, 120, 3) * 40)) return 55;
+    if (y < 470 + (int)(ridgeAt(kRainHill, x) * 40)) return 55;
     if (y >= 690) return 30;
     return 120;
 }
@@ -139,15 +155,19 @@ int rainGrey(int x, int y) {
 float pineAt(int k, float& px, float& hgt) {
     px = 30 + k * 70 + hash(k * 5) * 20;
     hgt = 110 + hash(k * 9) * 60;
-    return 470 + ridge(px, 150, 8) * 40 + 8;
+    return 470 + ridgeAt(kSnowHill, (int)px) * 40 + 8;
 }
 
 int snowGrey(int x, int y) {
     int g = 70 + y / 10;  // darker than the flakes
-    float hill = 470 + ridge((float)x, 150, 8) * 40;
+    float hill = 470 + ridgeAt(kSnowHill, x) * 40;
     if (y > hill) g = 250;
+    static float pxs[7], hgts[7], bases[7];
+    static bool ready = false;
+    if (!ready) { for (int k = 0; k < 7; k++) bases[k] = pineAt(k, pxs[k], hgts[k]); ready = true; }
     for (int k = 0; k < 7; k++) {
-        float px, hgt, base = pineAt(k, px, hgt), half = hgt * 0.32f, dy = base - y;
+        float px = pxs[k], hgt = hgts[k], base = bases[k], half = hgt * 0.32f, dy = base - y;
+        if (x < px - half - 6 || x > px + half + 6) continue;
         if (dy > 0 && dy < hgt) {
             float wdt = half * (1 - dy / hgt), teeth = ((int)dy % 22) / 22.0f;
             if (x > px - wdt * (0.7f + 0.3f * teeth) && x < px + wdt * (0.7f + 0.3f * teeth)) g = 35;
@@ -166,7 +186,7 @@ int nightGrey(int x, int y) {
             float ox = dx - 20, oy = dy + 8;
             g = ox * ox + oy * oy < 40 * 40 ? 18 : 250;
         }
-        if (y > 450 + ridge((float)x, 110, 5) * 55) g = 0;
+        if (y > 450 + ridgeAt(kNightHill, x) * 55) g = 0;
         return g;
     }
     return y < 690 ? 20 : 0;
@@ -180,11 +200,11 @@ float fallRight(int y) { return 284 + (y - kFallTop) * 0.06f; }
 
 int fallsGrey(int x, int y) {
     int g;
-    if (y < 150 + ridge((float)x, 60, 11) * 30) g = 215;  // light through the trees
+    if (y < 150 + ridgeAt(kFallsLight, x) * 30) g = 215;  // light through the trees
     else g = 120;                                          // the far jungle
     // rock walls either side of the fall
-    float lw = 175 + ridge((float)y, 70, 12) * 30 - (y > 400 ? (y - 400) * 0.25f : 0);
-    float rw = 305 - ridge((float)y, 70, 13) * 30 + (y > 400 ? (y - 400) * 0.25f : 0);
+    float lw = 175 + ridgeAt(kFallsWallL, y) * 30 - (y > 400 ? (y - 400) * 0.25f : 0);
+    float rw = 305 - ridgeAt(kFallsWallR, y) * 30 + (y > 400 ? (y - 400) * 0.25f : 0);
     if (y > kFallTop - 10 && y < kPool && (x < lw || x > rw)) {
         g = 100;
         float crack = smooth(x * 0.08f + y * 0.015f) + smooth(y * 0.05f - x * 0.01f);
@@ -195,7 +215,7 @@ int fallsGrey(int x, int y) {
     if (y >= kFallTop && y < kPool && x >= fallLeft(y) && x <= fallRight(y)) g = 110;  // the water
     if (y >= kPool && y < 700) g = 85;                                                  // the pool
     // the canopy along the top, and moss on the rim
-    if (y < 70 + ridge((float)x, 45, 14) * 40) g = 20;
+    if (y < 70 + ridgeAt(kFallsCanopy, x) * 40) g = 20;
     // vines hanging from the canopy, with leaves
     static const int vx[5] = {40, 95, 150, 345, 430};
     static const int vend[5] = {420, 300, 220, 260, 480};
@@ -210,12 +230,22 @@ int fallsGrey(int x, int y) {
         if (ex * ex + ey * ey < 1) g = 0;
     }
     // big leaves in front: fans from the bottom corners
-    for (int side = 0; side < 2; side++) {
+    static float leafC[2][6], leafS[2][6], leafLen[2][6];
+    static bool leavesReady = false;
+    if (!leavesReady) {
+        for (int side = 0; side < 2; side++)
+            for (int k = 0; k < 6; k++) {
+                float a = side ? 3.3f + k * 0.27f : -0.15f - k * 0.27f;  // fanning up and inwards
+                leafC[side][k] = sinf_(a + 1.5707963f);
+                leafS[side][k] = sinf_(a);
+                leafLen[side][k] = 150 + hash(k * 7 + side) * 70;
+            }
+        leavesReady = true;
+    }
+    for (int side = 0; side < 2 && y > 400; side++) {
         float ox = side ? 500.0f : -20.0f, oy = side ? 640.0f : 700.0f;
         for (int k = 0; k < 6; k++) {
-            float a = side ? 3.3f + k * 0.27f : -0.15f - k * 0.27f;  // fanning up and inwards
-            float ca = sinf_(a + 1.5707963f), sa = sinf_(a);
-            float len = 150 + hash(k * 7 + side) * 70;
+            float ca = leafC[side][k], sa = leafS[side][k], len = leafLen[side][k];
             float dx = x - ox, dy = y - oy;
             float along = dx * ca + dy * sa, across = -dx * sa + dy * ca;
             if (along > 0 && along < len) {
@@ -251,7 +281,7 @@ uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
         case 2: {  // Snow
             int g = snowGrey(x, y);
             bool bg = !ink(x, y, g);
-            float hill = 470 + ridge((float)x, 150, 8) * 40;
+            float hill = 470 + ridgeAt(kSnowHill, x) * 40;
             if (y >= 60 && y < hill - 4) {
                 // tracks 26 px apart, leaning: x moves 1 px for every 5 down (some 1 for 8)
                 for (int lean = 0; lean < 2; lean++) {
@@ -272,7 +302,7 @@ uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
                 if (hash(cell * 13 + 5 + slow * 0) > 0.55f) {
                     int sx = (cell % 40) * 24 + (int)((hash(cell) + 1) * 9), sy = (cell / 40) * 24 + (int)((hash(cell + 999) + 1) * 9);
                     int dx = x - sx, dy = y - sy;
-                    bool hidden = y > 450 + ridge((float)x, 110, 5) * 55;
+                    bool hidden = y > 450 + ridgeAt(kNightHill, x) * 55;
                     if (!hidden && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) return 1;  // the star
                     if (!hidden && ((dx == 0 && dy >= -4 && dy <= 4) || (dy == 0 && dx >= -4 && dx <= 4)))
                         return cyc(wrap(cell * 5, 8), bg);  // its rays twinkle
@@ -418,7 +448,7 @@ bool DriftApp::onEvent(Context& ctx, const InputEvent& e) {
         case Action::SwipeRight:
             scene_ = (scene_ + (e.action == Action::SwipeRight ? kScenes - 1 : 1)) % kScenes;
             start(ctx);
-            ctx.requestFull("drift: next scene");
+            ctx.invalidate(Rect(0, 0, kScreenW, kScreenH), "drift: next scene");  // partial: no flash
             return true;
         default:
             return false;
