@@ -24,6 +24,8 @@ public:
     void requestFull(const char* reason);
 
     bool pending() const { return full_ || !dirty_.empty(); }
+    // An app may allow more partial updates before a full refresh (0: the policy's limits).
+    void setPartialLimit(int n) { override_ = n; }
     // Drop what is pending without refreshing (the frame was drawn only to match the panel).
     void discard() { full_ = false; dirty_ = Rect(); }
     // Counters kept through deep sleep, so a full refresh still comes after 20 fast ones.
@@ -58,6 +60,7 @@ private:
     const char* fullReason_ = nullptr;
     float ghost_ = 0;
     int partialsSinceFull_ = 0, fullCount_ = 0, partialCount_ = 0;
+    int override_ = 0;
 };
 
 }  // namespace relax

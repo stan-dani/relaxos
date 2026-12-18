@@ -45,6 +45,10 @@ public:
     virtual void onIdle(Context& ctx) { (void)ctx; }
     // True while onIdle() still has work: the Sticky does not sleep meanwhile.
     virtual bool busy() const { return false; }
+    // How many partial updates may come before a full refresh, while this app is on screen.
+    // 0: the system's limits (20 partials, or about 6 screens' worth). Drift allows more to try
+    // how far the panel holds up.
+    virtual int partialsBeforeFull() const { return 0; }
     // While the device sleeps: seconds until this screen needs redrawing (-1: never, it does not
     // change on its own). The Clock asks for the next minute, Weather and Calendar for the next hour.
     virtual int wakeIn(const Time& t) const { (void)t; return -1; }

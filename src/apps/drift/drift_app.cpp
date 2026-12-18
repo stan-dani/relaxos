@@ -10,7 +10,8 @@ namespace {
 const uint32_t kFrameMs[3] = {0, 1500, 3000};  // fast: as soon as the last frame is on screen
 const char* kSpeedNames[3] = {"fast", "every 1.5 s", "every 3 s"};
 constexpr uint32_t kPlayMs = 180000;  // then rest
-constexpr int kFullEvery = 40;      // a full refresh now and then clears ghosting
+const int kFullEvery[3] = {100, 300, 30000};  // partial frames before a full refresh ("never")
+const char* kFullNames[3] = {"full refresh every 100", "full refresh every 300", "no full refresh"};
 
 constexpr int kScenes = 4;
 const char* kNames[kScenes] = {"Lake", "Rain", "Snow", "Night"};
@@ -271,8 +272,8 @@ void DriftApp::draw(Canvas& c, Context& ctx) {
         c.fillRect(band, kPaper);
         c.fillRect(Rect(0, 700, kScreenW, 3), kInk);
         c.text(F34_7, 24, 752, kNames[scene_], kInk);
-        TextBuf<64> st;
-        st.add(playing_ ? "Drifting " : "Resting. Tap to play. Speed ").add(kSpeedNames[speed_]).add(playing_ ? ". Tap to rest." : ".");
+        TextBuf<96> st;
+        st.add(playing_ ? "Drifting " : "Resting, tap to play. ").add(kSpeedNames[speed_]).add(", ").add(kFullNames[fullEvery_]).add(".");
         c.text(F15_4, 24, 780, st.c_str(), kInk);
         for (int k = 0; k < kScenes; k++) {
             float cx = kScreenW - 106 + k * 22.0f;
@@ -289,11 +290,6 @@ void DriftApp::start(Context& ctx) {
 
 void DriftApp::step(Context& ctx) {
     frame_++;
-    if (++sinceFull_ >= kFullEvery) {
-        sinceFull_ = 0;
-        ctx.requestFull("drift: clear ghosting");
-        return;
-    }
     switch (scene_) {
         case 0: ctx.invalidate(kLakeWater, "drift frame"); break;
         case 1: case 2: ctx.invalidate(kRainArea, "drift frame"); break;
@@ -302,6 +298,8 @@ void DriftApp::step(Context& ctx) {
 }
 
 // Resting (and while the Sticky sleeps): one step every 10 minutes, with the sun and moon moved on.
+int DriftApp::partialsBeforeFull() const { return playing_ ? kFullEvery[fullEvery_] : 0; }
+
 void DriftApp::onMinute(Context& ctx) {
     if (playing_ || ctx.time().minute % 10 != 0) return;
     frame_++;
@@ -329,6 +327,10 @@ bool DriftApp::onEvent(Context& ctx, const InputEvent& e) {
             if (playing_) playing_ = false; else start(ctx);
             ctx.invalidate(Rect(0, 700, kScreenW, 100), playing_ ? "drift plays" : "drift rests");
             return true;
+        case Action::Back:  // hold button 3: how often a full refresh comes
+            fullEvery_ = (fullEvery_ + 1) % 3;
+            ctx.invalidate(Rect(0, 700, kScreenW, 100), "drift: full refresh setting");
+            return true;
         case Action::Select:  // button 1: speed
             speed_ = (speed_ + 1) % 3;
             start(ctx);
@@ -338,7 +340,6 @@ bool DriftApp::onEvent(Context& ctx, const InputEvent& e) {
         case Action::SwipeLeft:
         case Action::SwipeRight:
             scene_ = (scene_ + (e.action == Action::SwipeRight ? kScenes - 1 : 1)) % kScenes;
-            sinceFull_ = 0;
             start(ctx);
             ctx.requestFull("drift: next scene");
             return true;

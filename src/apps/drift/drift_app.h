@@ -4,6 +4,7 @@
 // drifts down, stars twinkle. A new frame every few seconds, redrawing only the part that moves. It plays for a few
 // minutes after you open it or tap, then rests (so the Sticky can sleep); while asleep the scene
 // still changes every 10 minutes (the sun and moon follow the real time).
+// Hold button 3: how often a full refresh clears ghosting (every 100 or 300 frames, or never).
 // Tap: play / pause. Button 3 or swipe: next scene. Button 1: speed (fast: a new frame as soon
 // as the screen has shown the last one, about one a second; 1.5 s; 3 s).
 #pragma once
@@ -20,10 +21,12 @@ public:
     void onIdle(Context& ctx) override;
     void onMinute(Context& ctx) override;
     bool busy() const override { return playing_; }
+    int partialsBeforeFull() const override;
     int wakeIn(const Time& t) const override { (void)t; return 600; }
-    int saveState() const override { return scene_ | speed_ << 4 | (frame_ & 0xFFFF) << 8; }
+    int saveState() const override { return scene_ | speed_ << 4 | fullEvery_ << 6 | (frame_ & 0xFFFF) << 8; }
     void restoreState(int s) override {
-        scene_ = s & 15; speed_ = s >> 4 & 15; frame_ = s >> 8;
+        scene_ = s & 15; speed_ = s >> 4 & 3; fullEvery_ = s >> 6 & 3; frame_ = s >> 8;
+        if (fullEvery_ > 2) fullEvery_ = 0;
         if (scene_ > 3) scene_ = 0;
         if (speed_ > 2) speed_ = 0;
     }
@@ -33,11 +36,11 @@ private:
     void step(Context& ctx);
     int scene_ = 0;        // 0 Lake, 1 Rain, 2 Snow, 3 Night
     int speed_ = 0;        // 0 fast, 1 every 1.5 s, 2 every 3 s
+    int fullEvery_ = 0;    // 0: every 100 frames, 1: every 300, 2: never
     int frame_ = 0;        // advances every few seconds while playing, and on each timed wake
     bool playing_ = false;
     uint32_t startedAt_ = 0;  // ms
     uint32_t lastFrame_ = 0;
-    int sinceFull_ = 0;    // partial frames since the last full refresh (ghosting)
     int slow_ = 0;         // steps every 10 minutes: clouds move on
     int mapScene_ = -1, mapSlow_ = -1;  // what the colour-cycling map in the scratch buffer holds
 };

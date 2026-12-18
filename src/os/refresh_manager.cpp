@@ -35,8 +35,10 @@ bool RefreshManager::commit(DisplayDriver& display, const uint8_t* fb) {
         Rect region = align(dirty_, policy_.alignX, screenW_, screenH_);
         float next = ghost_ + (float)region.area() / (float)screen().area();
         // A partial that would cross a limit becomes the full refresh instead.
-        if (partialsSinceFull_ + 1 > policy_.maxPartialsBeforeFull) requestFull("partial limit reached");
-        else if (next > policy_.ghostBudgetScreens) requestFull("ghosting budget");
+        int maxPartials = override_ > 0 ? override_ : policy_.maxPartialsBeforeFull;
+        float budget = override_ > 0 ? (float)override_ : policy_.ghostBudgetScreens;
+        if (partialsSinceFull_ + 1 > maxPartials) requestFull("partial limit reached");
+        else if (next > budget) requestFull("ghosting budget");
         else {
             display.flush(fb, region, RefreshMode::Partial, reason_ ? reason_ : "update");
             ghost_ = next;

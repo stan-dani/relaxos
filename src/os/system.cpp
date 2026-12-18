@@ -250,6 +250,8 @@ void System::render() {
 bool System::step() {
     if (!display_ || !refresh_.pending()) return false;
     render();
+    bool appOnly = appCount_ && !dockOpen_ && voice_ == Voice::Idle && !notice_;
+    refresh_.setPartialLimit(appOnly ? apps_[current_]->partialsBeforeFull() : 0);
     bool done = refresh_.commit(*display_, fb_);
     if (done && dockOpen_ && dockByButton_) dockShownPending_ = true;  // the refresh may have taken a second
     return done;
