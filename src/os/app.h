@@ -17,6 +17,8 @@ public:
     virtual Canvas& scratch() = 0;
     // Opens another app by name ("Weather"); the Wall's widgets use it.
     virtual void openApp(const char* name) { (void)name; }
+    // Opens the app on one of its things: a photo, a game, a book, a Drift scene (the Wall's widgets).
+    virtual void openApp(const char* name, int item) { (void)item; openApp(name); }
     // The battery, 0..1 (-1 unknown), and whether Wi-Fi is on.
     virtual float batteryLevel() const { return -1; }
     virtual bool wifiOn() const { return false; }
@@ -41,6 +43,8 @@ public:
     virtual bool pillShowsTime() const { return true; }
     // False: the app uses the whole screen and the status pill is not drawn (a full-screen wall).
     virtual bool showsPill() const { return true; }
+    // Show one of the app's things right away (called after the app is switched to).
+    virtual void openItem(Context& ctx, int item) { (void)ctx; (void)item; }
     // The voice assistant heard `text` while this app was open. Return true if the app used it
     // (and say where in `where`, "Groceries"); otherwise the system makes it a note.
     virtual bool onVoice(Context& ctx, const char* text, const char*& where) { (void)ctx; (void)text; (void)where; return false; }

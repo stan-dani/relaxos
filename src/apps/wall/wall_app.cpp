@@ -110,10 +110,10 @@ void invert(Canvas& c, const Rect& box, float radius) {
 }
 
 // Where a tap goes: filled in while drawing (to-do rows first, then whole widgets).
-struct Hit { Rect r; const char* app; int todo; };
+struct Hit { Rect r; const char* app; int todo; int item; };
 Hit gHits[40];
 int gHitCount = 0;
-void hit(const Rect& r, const char* app, int todo = -1) { if (gHitCount < 40) gHits[gHitCount++] = {r, app, todo}; }
+void hit(const Rect& r, const char* app, int todo = -1, int item = -1) { if (gHitCount < 40) gHits[gHitCount++] = {r, app, todo, item}; }
 
 int roundTemp(float t) { return (int)(t < 0 ? t - 0.5f : t + 0.5f); }
 
@@ -417,7 +417,7 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
                     if (!insideRound(x + 0.5f - r.x, y + 0.5f - r.y, (float)r.w, (float)r.h, rad) && c.clip().contains(x, y)) c.plot(x, y, kPaper);
             c.strokeRoundRect(r.x + 1.5f, r.y + 1.5f, r.w - 3.0f, r.h - 3.0f, rad - 0.5f, 3, kInk);
         }
-        hit(r, d.app);
+        hit(r, d.app, -1, d.item);  // opens that photo, or Drift on that scene
         return;
     }
     Rect in = frame(c, r, w.kind);
@@ -532,7 +532,7 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
             }
         }
     }
-    hit(r, w.kind == WidgetKind::Battery && gFull ? "@web" : d.app);
+    hit(r, w.kind == WidgetKind::Battery && gFull ? "@web" : d.app, -1, d.item);  // a book, a game: opens that one
 }
 
 // The dots that say which wall this is, from x.
@@ -690,6 +690,7 @@ bool WallApp::onEvent(Context& ctx, const InputEvent& e) {
                     return true;
                 }
                 if (h.app && h.app[0] == '@') ctx.openWeb();  // full screen: the Battery widget stands in for the pill
+                else if (h.app && h.app[0] && h.item >= 0) ctx.openApp(h.app, h.item);
                 else if (h.app && h.app[0]) ctx.openApp(h.app);
                 return true;
             }

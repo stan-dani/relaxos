@@ -154,6 +154,13 @@ void GalleryApp::drawList(Canvas& c, Context& ctx) {
     }
 }
 
+void GalleryApp::openItem(Context& ctx, int i) {
+    (void)ctx;
+    if (i < 0 || i >= itemCount()) return;
+    focus_ = index_ = i;
+    full_ = true;
+}
+
 void GalleryApp::drawFilled(Canvas& c, Context& ctx, int i, const Rect& box) {
     Canvas& s = ctx.scratch();
     s.clear(kPaper);

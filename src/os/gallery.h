@@ -32,6 +32,8 @@ public:
     const char* metaOf(int i) const { return itemMeta(i); }
     const char* nameOf(int i) const { return itemName(i); }
     void drawFilled(Canvas& c, Context& ctx, int i, const Rect& box);
+    // Opens item i full screen (a Wall widget was tapped).
+    void openItem(Context& ctx, int i) override;
 
 protected:
     virtual const char* subtitle() const = 0;

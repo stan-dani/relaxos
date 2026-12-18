@@ -24,6 +24,12 @@ protected:
     void drawItem(Canvas& c, int i, const Time& t) const override;  // the cover
     const char* emptyText() const override { return "No books yet. Add EPUB files on the Sticky's web page."; }
 
+public:
+    void openItem(Context& ctx, int i) override {  // a Wall widget: open that book where it was left
+        GalleryApp::openItem(ctx, i);
+        if (full_) openBook();
+    }
+
 private:
     void openBook();
     void drawShelf(Canvas& c, Context& ctx);

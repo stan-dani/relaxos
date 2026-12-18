@@ -273,6 +273,17 @@ void System::openApp(const char* name) {
     }
 }
 
+void System::openApp(const char* name, int item) {
+    openApp(name);
+    const char* a = appCount_ ? apps_[current_]->name() : "";
+    int k = 0;
+    while (name && a[k] && a[k] == name[k]) k++;
+    if (item >= 0 && name && !a[k] && !name[k]) {
+        apps_[current_]->openItem(*this, item);
+        refresh_.requestFull("open an item");
+    }
+}
+
 void System::appDataChanged(const char* appName) {
     if (!appCount_ || notice_) return;
     const char* a = apps_[current_]->name();

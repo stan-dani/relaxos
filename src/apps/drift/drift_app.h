@@ -20,6 +20,7 @@ public:
     void draw(Canvas& c, Context& ctx) override;
     void onIdle(Context& ctx) override;
     void onMinute(Context& ctx) override;
+    void openItem(Context& ctx, int item) override { if (item >= 0 && item < 5) { scene_ = item; start(ctx); } }
     bool busy() const override { return playing_; }
     int partialsBeforeFull() const override;
     // Asleep: wake at the next round ten minutes (:00, :10, …), when the scene steps on.

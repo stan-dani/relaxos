@@ -102,6 +102,7 @@ public:
     void invalidate(const Rect& r, const char* reason) override { refresh_.invalidate(r, reason); }
     void requestFull(const char* reason) override { refresh_.requestFull(reason); }
     void openApp(const char* name) override;
+    void openApp(const char* name, int item) override;
     float batteryLevel() const override { return battery_; }
     bool wifiOn() const override { return online_; }
     const Time& time() const override { return now_; }
