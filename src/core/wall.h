@@ -50,6 +50,7 @@ bool wallStyle(const char* id, WallStyle& out);
 struct WallRec {
     char name[24] = {0};
     WallStyle style = WallStyle::Boxes;
+    bool full = false;  // full screen: no status pill or name, the grid's rows taller
     int count = 0;
     Widget widgets[kMaxWidgets];
 };
@@ -66,9 +67,10 @@ void seedWalls(Walls& w);  // Morning, Reading, Calm
 // Keeps a widget on the grid (any size from 1 x 1 to the whole grid).
 bool fitWidget(Widget& w);
 
-// On the Sticky: where a grid cell is.
-inline Rect wallCell(int col, int row, int w, int h) {
-    return Rect(16 + col * 115, 72 + row * 90, w * 115 - 12, h * 90 - 10);
+// On the Sticky: where a grid cell is. Full screen (no pill or name above), the rows are taller.
+inline Rect wallCell(int col, int row, int w, int h, bool full = false) {
+    return full ? Rect(16 + col * 115, 16 + row * 97, w * 115 - 12, h * 97 - 10)
+                : Rect(16 + col * 115, 72 + row * 90, w * 115 - 12, h * 90 - 10);
 }
 
 }  // namespace relax

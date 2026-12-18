@@ -178,6 +178,7 @@ void wallsJson(String& out, bool withKinds) {
         JsonObject o = a.add<JsonObject>();
         o["name"] = ws.walls[i].name;
         o["style"] = wallStyleInfo(ws.walls[i].style).id;
+        o["full"] = ws.walls[i].full;
         JsonArray wa = o["widgets"].to<JsonArray>();
         for (int k = 0; k < ws.walls[i].count; k++) {
             const Widget& w = ws.walls[i].widgets[k];
@@ -225,6 +226,7 @@ bool setWalls(JsonObjectConst o) {
         WallRec& w = ws.walls[ws.count++];
         copyText(w.name, sizeof w.name, wo["name"] | "Wall");
         if (!wallStyle(wo["style"] | "boxes", w.style)) w.style = WallStyle::Boxes;
+        w.full = wo["full"] | false;
         for (JsonObjectConst x : wo["widgets"].as<JsonArrayConst>()) {
             if (w.count >= kMaxWidgets) break;
             WidgetKind kind;

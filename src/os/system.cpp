@@ -34,7 +34,7 @@ void System::setTime(const Time& t) {
     if (!appCount_) return;
     if (dayChanged) refresh_.requestFull("new day");
     else if (minuteChanged) {
-        if (apps_[current_]->pillShowsTime()) invalidatePill("minute tick (pill)");
+        if (apps_[current_]->pillShowsTime() && apps_[current_]->showsPill()) invalidatePill("minute tick (pill)");
         apps_[current_]->onMinute(*this);
     }
 }
@@ -162,7 +162,7 @@ void System::handle(const InputEvent& e) {
         return;
     }
     if (!appCount_) return;
-    if (e.action == Action::Tap && !dockOpen_) {  // the status pill: Wi-Fi for the web pages
+    if (e.action == Action::Tap && !dockOpen_ && apps_[current_]->showsPill()) {  // the status pill: Wi-Fi for the web pages
         Rect p = StatusPill::bounds(kScreenW);
         if (e.x >= p.x - 16 && e.x < p.right() + 16 && e.y >= p.y - 16 && e.y < p.bottom() + 16) {
             webRequested_ = true;
@@ -234,8 +234,9 @@ void System::render() {
         canvas_.fillRect(Rect(28, 700, kScreenW - 56, 2), kInk);
         canvas_.text(F20_4, 28, 740, "Tap to use RelaxOS without Wi-Fi.", kInk);
     }
-    if (sleepBanner_) StatusPill::drawAsleep(canvas_, pill.x, pill.y, sleepBanner_);
-    else StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
+    bool pillOn = !appCount_ || notice_ || apps_[current_]->showsPill();
+    if (pillOn && sleepBanner_) StatusPill::drawAsleep(canvas_, pill.x, pill.y, sleepBanner_);
+    else if (pillOn) StatusPill::draw(canvas_, pill.x, pill.y, text.c_str(), battery_, online_);
     if (dockOpen_ && !notice_ && voice_ == Voice::Idle) Dock::draw(canvas_, apps_, appCount_, current_, dockFocus_);
     if (infoBanner_ && !sleepBanner_) {
         const char* line = infoBanner_;

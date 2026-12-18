@@ -150,6 +150,8 @@ nav.tabs a[aria-current=page]{font-weight:700}nav.tabs a[aria-current=page] span
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><label style="flex:1;min-width:0"><span class="hidden">Wall name</span><input class="field" id="wName" maxlength="20" style="font-weight:800;font-size:19px;background:#fff;border-color:transparent;padding:0 4px" oninput="W().name=this.value;dirtyWall()"></label><button class="btn" onclick="saveWalls(true)">Show now</button></div>
   <div class="cap" style="margin-top:12px">Style</div>
   <div class="chips" id="styles"></div>
+  <label class="sw" style="border-top:none;margin-top:6px">Full screen (no status pill or name)<input type="checkbox" id="wFull" onchange="W().full=this.checked;dirtyWall();renderGrid()"></label>
+  <p class="hint" id="fullHint" style="margin:0 2px 4px"></p>
   <p class="hint" style="margin:10px 2px 8px">Drag a widget to move it, its dot to resize it. Tap one to change it.</p>
   <div id="grid" class="grid"></div>
   <div id="selPanel" class="hidden" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
@@ -297,12 +299,14 @@ function renderWalls(){
 }
 // The grid: the Sticky's 480 x 800 scaled to fit; cells as on the Sticky (wallCell).
 let S=0.7;
-const cellX=c=>(16+c*115)*S, cellY=r=>(72+r*90)*S;
+const full=()=>!!W().full, RH=()=>full()?97:90;
+const cellX=c=>(16+c*115)*S, cellY=r=>((full()?16:72)+r*RH())*S;
 function renderGrid(){
  const g=$("grid"),wd=Math.min(360,g.parentNode.clientWidth-38);S=wd/480;g.style.width=wd+6+'px';g.style.height=800*S+6+'px';
- let h=`<div style="position:absolute;left:${16*S}px;top:${22*S}px;font-weight:800;font-size:13px">${esc(W().name)}</div><div style="position:absolute;right:${16*S}px;top:${20*S}px;width:${112*S}px;height:${34*S}px;border:2px solid var(--ink);border-radius:20px;box-sizing:border-box"></div>`;
- for(let c=0;c<COLS;c++)for(let r=0;r<ROWS;r++)h+=`<span class="cell" style="left:${cellX(c)}px;top:${cellY(r)}px;width:${103*S}px;height:${80*S}px"></span>`;
- W().widgets.forEach((x,i)=>{h+=`<div class="wd${i==sel?' sel':''}" data-i="${i}" style="left:${cellX(x.col)}px;top:${cellY(x.row)}px;width:${(x.w*115-12)*S}px;height:${(x.h*90-10)*S}px"><b>${esc(kindLabel(x.kind))}</b><small>${x.w}×${x.h}${choiceName(x)?' · '+esc(choiceName(x)):''}</small><span class="rs" data-rs="1"></span></div>`});
+ let h=full()?'':`<div style="position:absolute;left:${16*S}px;top:${22*S}px;font-weight:800;font-size:13px">${esc(W().name)}</div><div style="position:absolute;right:${16*S}px;top:${20*S}px;width:${112*S}px;height:${34*S}px;border:2px solid var(--ink);border-radius:20px;box-sizing:border-box"></div>`;
+ $('wFull').checked=full();$('fullHint').textContent=full()?'Without the pill, tap a Battery widget on the Sticky to turn Wi-Fi on for this app.':'';
+ for(let c=0;c<COLS;c++)for(let r=0;r<ROWS;r++)h+=`<span class="cell" style="left:${cellX(c)}px;top:${cellY(r)}px;width:${103*S}px;height:${(RH()-10)*S}px"></span>`;
+ W().widgets.forEach((x,i)=>{h+=`<div class="wd${i==sel?' sel':''}" data-i="${i}" style="left:${cellX(x.col)}px;top:${cellY(x.row)}px;width:${(x.w*115-12)*S}px;height:${(x.h*RH()-10)*S}px"><b>${esc(kindLabel(x.kind))}</b><small>${x.w}×${x.h}${choiceName(x)?' · '+esc(choiceName(x)):''}</small><span class="rs" data-rs="1"></span></div>`});
  g.innerHTML=h;
  const x=W().widgets[sel];
  $('selPanel').classList.toggle('hidden',!x);
@@ -330,10 +334,10 @@ $('grid').addEventListener('pointerdown',e=>{const el=e.target.closest('.wd');if
  drag={i,el:el2,rs:!!e.target.dataset.rs,x0:e.clientX,y0:e.clientY,o:{...x},moved:false};el2.setPointerCapture(e.pointerId);e.preventDefault()});
 $('grid').addEventListener('pointermove',e=>{if(!drag)return;const dx=(e.clientX-drag.x0)/S,dy=(e.clientY-drag.y0)/S;if(Math.abs(dx)+Math.abs(dy)>6)drag.moved=true;
  const o=drag.o;let c=o.col,r=o.row,w=o.w,h=o.h;
- if(drag.rs){w=Math.max(1,Math.min(COLS-o.col,o.w+Math.round(dx/115)));h=Math.max(1,Math.min(ROWS-o.row,o.h+Math.round(dy/90)))}
- else{c=Math.max(0,Math.min(COLS-o.w,o.col+Math.round(dx/115)));r=Math.max(0,Math.min(ROWS-o.h,o.row+Math.round(dy/90)))}
+ if(drag.rs){w=Math.max(1,Math.min(COLS-o.col,o.w+Math.round(dx/115)));h=Math.max(1,Math.min(ROWS-o.row,o.h+Math.round(dy/RH())))}
+ else{c=Math.max(0,Math.min(COLS-o.w,o.col+Math.round(dx/115)));r=Math.max(0,Math.min(ROWS-o.h,o.row+Math.round(dy/RH())))}
  drag.to={col:c,row:r,w,h};const bad=overlaps(drag.i,c,r,w,h);
- Object.assign(drag.el.style,{left:cellX(c)+'px',top:cellY(r)+'px',width:(w*115-12)*S+'px',height:(h*90-10)*S+'px'});drag.el.classList.toggle('bad',bad);drag.el.querySelector('small').textContent=w+'×'+h});
+ Object.assign(drag.el.style,{left:cellX(c)+'px',top:cellY(r)+'px',width:(w*115-12)*S+'px',height:(h*RH()-10)*S+'px'});drag.el.classList.toggle('bad',bad);drag.el.querySelector('small').textContent=w+'×'+h});
 function endDrag(){if(!drag)return;const d=drag;drag=null;if(d.to&&d.moved&&!overlaps(d.i,d.to.col,d.to.row,d.to.w,d.to.h)&&inGrid(d.to.col,d.to.row,d.to.w,d.to.h)){Object.assign(W().widgets[d.i],d.to);dirtyWall()}else if(d.moved)toast('That spot is taken.');renderGrid()}
 $('grid').addEventListener('pointerup',endDrag);$('grid').addEventListener('pointercancel',endDrag);
 addEventListener('resize',()=>{if(walls&&!$('wall').classList.contains('hidden'))renderGrid()});

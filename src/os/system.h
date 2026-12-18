@@ -93,6 +93,7 @@ public:
     // Button 2 held: the device should go to sleep now (the Sticky: deep sleep). Reading clears it.
     bool takeSleepRequest() { bool r = sleepRequested_; sleepRequested_ = false; return r; }
     void requestSleep() { sleepRequested_ = true; }  // the setup app's "Sleep now"
+    void openWeb() override { webRequested_ = true; }
     const char* currentAppName() const { return appCount_ ? apps_[current_]->name() : ""; }
     static Rect sleepBannerRect() { return Rect(0, kScreenH - 64, kScreenW, 64); }
     bool dockOpen() const { return dockOpen_; }

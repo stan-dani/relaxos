@@ -17,6 +17,7 @@ public:
     void onMinute(Context& ctx) override;
     // A large clock on the wall shows the time: the pill shows the battery then.
     bool pillShowsTime() const override;
+    bool showsPill() const override { return !wall().full; }
     int saveState() const override { return walls().current; }
     void restoreState(int s) override { if (s >= 0 && s < walls().count) walls().current = s; }
     // Asleep: every minute with a clock, every hour with weather or events, else never.

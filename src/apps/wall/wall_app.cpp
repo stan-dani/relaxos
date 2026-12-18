@@ -19,6 +19,7 @@ namespace relax {
 namespace {
 
 WallStyle gStyle = WallStyle::Boxes;
+bool gFull = false;   // the wall being drawn is full screen
 uint8_t gCol = kInk;  // the widget's ink (white on Bento's black tiles)
 
 enum class Family { Sans, Serif, Mono };
@@ -401,10 +402,24 @@ void driftScene(Canvas& c, const Rect& r, int scene) {
 }
 
 void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
-    Rect r = wallCell(w.col, w.row, w.w, w.h);
+    Rect r = wallCell(w.col, w.row, w.w, w.h, gFull);
     gCol = kInk;
     Content d;
     describe(w.kind, w.opt, ctx, d);
+    // Photos and Drift fill the whole widget, edge to edge, at any size (a frame around in Boxes and Bento).
+    if ((d.photo || d.scene) && (w.kind == WidgetKind::Photos || w.kind == WidgetKind::Drift)) {
+        if (d.scene) driftScene(c, r, d.item);
+        else drawAppPicture("Photos", d.item, c, ctx, r);
+        float rad = gStyle == WallStyle::Bento ? 20.0f : gStyle == WallStyle::Boxes ? 13.0f : 0.0f;
+        if (rad > 0) {  // round the corners, then the frame
+            for (int y = r.y; y < r.bottom(); y++)
+                for (int x = r.x; x < r.right(); x++)
+                    if (!insideRound(x + 0.5f - r.x, y + 0.5f - r.y, (float)r.w, (float)r.h, rad) && c.clip().contains(x, y)) c.plot(x, y, kPaper);
+            c.strokeRoundRect(r.x + 1.5f, r.y + 1.5f, r.w - 3.0f, r.h - 3.0f, rad - 0.5f, 3, kInk);
+        }
+        hit(r, d.app);
+        return;
+    }
     Rect in = frame(c, r, w.kind);
     bool line = r.h < 90 && r.w > 200;  // a one-row strip
     bool small = !line && (r.w < 120 || r.h < 90);
@@ -517,7 +532,7 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
             }
         }
     }
-    hit(r, d.app);
+    hit(r, w.kind == WidgetKind::Battery && gFull ? "@web" : d.app);
 }
 
 // The dots that say which wall this is, from x.
@@ -618,7 +633,8 @@ void WallApp::draw(Canvas& c, Context& ctx) {
     const WallRec& w = wall();
     gHitCount = 0;
     gStyle = w.style;
-    header(c, w, ctx.time());
+    gFull = w.full;
+    if (!gFull) header(c, w, ctx.time());
     if (w.count == 0)
         c.textWrapped(bodyFont(), 28, 200, kScreenW - 56, 28,
                       "This wall is empty. Add widgets in the setup app: tap the pill, then open relaxos.local and choose Wall.",
@@ -627,6 +643,7 @@ void WallApp::draw(Canvas& c, Context& ctx) {
     if (gStyle == WallStyle::Terminal) invert(c, Rect(0, 0, kScreenW, kScreenH), 0);  // white on black
     gStyle = WallStyle::Boxes;
     gCol = kInk;
+    gFull = false;
 }
 
 void WallApp::onMinute(Context& ctx) {
@@ -636,9 +653,9 @@ void WallApp::onMinute(Context& ctx) {
         int u = widgetInfo(x.kind).update;
         bool now = u == 1 || (u == 2 && ctx.time().minute == 0) || x.kind == WidgetKind::Calendar ||
                    (x.kind == WidgetKind::Photos && ctx.time().minute == 0);
-        if (now) ctx.invalidate(wallCell(x.col, x.row, x.w, x.h), "minute tick");
+        if (now) ctx.invalidate(wallCell(x.col, x.row, x.w, x.h, wall().full), "minute tick");
     }
-    if (w.style == WallStyle::Planner && ctx.time().hour == 0 && ctx.time().minute == 0)
+    if (w.style == WallStyle::Planner && !w.full && ctx.time().hour == 0 && ctx.time().minute == 0)
         ctx.invalidate(Rect(0, 0, kScreenW, 70), "new day");
 }
 
@@ -667,12 +684,13 @@ bool WallApp::onEvent(Context& ctx, const InputEvent& e) {
                         for (int i = 0; i < wall().count; i++)
                             if (wall().widgets[i].kind == WidgetKind::Todo) {
                                 const Widget& x = wall().widgets[i];
-                                ctx.invalidate(wallCell(x.col, x.row, x.w, x.h), "to-do ticked");
+                                ctx.invalidate(wallCell(x.col, x.row, x.w, x.h, wall().full), "to-do ticked");
                             }
                     }
                     return true;
                 }
-                if (h.app && h.app[0]) ctx.openApp(h.app);
+                if (h.app && h.app[0] == '@') ctx.openWeb();  // full screen: the Battery widget stands in for the pill
+                else if (h.app && h.app[0]) ctx.openApp(h.app);
                 return true;
             }
             return false;
