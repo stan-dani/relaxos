@@ -51,7 +51,7 @@ const cell=(c,r,w,h)=>({x:16+c*115,y:72+r*90,w:w*115-12,h:h*90-10});
 const kind=id=>data.kinds.find(k=>k.id==id)||{label:id,minW:1,minH:1,w:2,h:2};
 const wall=()=>data.walls[cur];
 const styleOf=w=>data.styles.find(s=>s.id==(w.style||'boxes'))||{id:'boxes',label:'Boxes',layout:false,parts:[]};
-const BLURB={boxes:'Your widgets in outlined boxes.',bento:'Rounded tiles; clocks and the next event are black.',newspaper:'Serif headings and thin rules, like a front page.',terminal:'White monospace text on black.',
+const BLURB={boxes:'Your widgets in outlined boxes, placed where you want.',bento:'Rounded tiles: a black clock tile, weather, battery, next event, to-dos and your book.',newspaper:'A front page: masthead, the time as headline, weather and today as articles.',terminal:'The wall as a command\'s output, white on black.',
  poster:'The time, the temperature and the next event, as big as they go.',planner:'A diary page: the day, its hours with your events, to-dos and a bookmark.',timeline:'The next 15 hours down a line, events on it, the weather beside it.',dials:'Rings for the day, battery, your book and the to-dos.'};
 function msg(t){$('msg').textContent=t}
 async function load(){
@@ -87,7 +87,7 @@ function inspector(){
     const opts=g=>data.styles.filter(s=>s.layout==g).map(s=>`<option value="${s.id}"${s.id==st.id?' selected':''}>${esc(s.label)}</option>`).join('');
     $('insp').innerHTML=`<div class="group" style="margin-top:0">THIS WALL</div>
     <label>Name<input type="text" id="wname" value="${esc(wall().name)}" maxlength="20" onchange="wall().name=this.value;render()"></label>
-    <label>Style<select onchange="wall().style=this.value;render()"><optgroup label="Your widgets, in a look">${opts(false)}</optgroup><optgroup label="Ready-made layouts">${opts(true)}</optgroup></select></label>
+    <label>Style<select onchange="wall().style=this.value;render()"><optgroup label="Arrange it yourself">${opts(false)}</optgroup><optgroup label="Ready-made designs">${opts(true)}</optgroup></select></label>
     <p style="font-size:13px;color:#555">${esc(BLURB[st.id]||'')}</p>
     ${st.layout?'<label>Show</label>'+st.parts.map(p=>`<label style="font-weight:400;display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox"${show&p.bit?' checked':''} onchange="toggle(${p.bit},this.checked)">${esc(p.label)}</label>`).join(''):`<p style="font-size:13px;color:#555">${wall().widgets.length} widgets. Tap a box to change it.</p>`}
     <button class="quiet" style="margin-top:16px" onclick="delWall()" ${data.walls.length<2?'disabled':''}>Delete this wall</button>`;return}

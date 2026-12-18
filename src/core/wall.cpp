@@ -22,9 +22,9 @@ const WidgetInfo kInfo[(int)WidgetKind::Count] = {
 
 const WallStyleInfo kStyles[(int)WallStyle::Count] = {
     {"boxes", "Boxes", false, 0},
-    {"bento", "Bento", false, 0},
-    {"newspaper", "Newspaper", false, 0},
-    {"terminal", "Terminal", false, 0},
+    {"bento", "Bento", true, kPartTime | kPartWeather | kPartBattery | kPartEvents | kPartTodo | kPartReading},
+    {"newspaper", "Newspaper", true, kPartTime | kPartWeather | kPartEvents | kPartTodo | kPartReading},
+    {"terminal", "Terminal", true, kPartTime | kPartWeather | kPartEvents | kPartTodo | kPartReading},
     {"poster", "Poster", true, kPartTime | kPartWeather | kPartEvents},
     {"planner", "Planner", true, kPartWeather | kPartEvents | kPartTodo | kPartReading},
     {"timeline", "Timeline", true, kPartWeather | kPartEvents},

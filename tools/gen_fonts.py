@@ -42,7 +42,10 @@ FONTS = [
     ('F110_7', 110, 7, '0123456789°-.'),  # Weather: big temperature
     ('F148_7', 148, 7, '0123456789:'),    # Classic face: time
     ('F96_7', 96, 7, '0123456789:'),      # Wall: clock widgets
-    ('F64_7', 64, 7, '0123456789:'),
+    ('F64_7', 64, 7, '0123456789:°-'),
+    ('F112_7', 112, 7, '0123456789:'),   # Wall, Bento: the time
+    ('F170_7', 170, 7, '0123456789:'),   # Wall, Poster: the time
+    ('F230_7', 230, 7, '0123456789°-'),  # Wall, Poster: the temperature
     ('B22_R', 22, 'LR', BOOK),            # Reader: body text
     ('B22_I', 22, 'LI', BOOK),            #   italic
     ('B22_B', 22, 'LB', BOOK),            #   bold
@@ -53,6 +56,10 @@ FONTS = [
     ('L64_B', 64, 'LB', '0123456789:'),
     ('L40_B', 40, 'LB', TEXT),            # Newspaper: masthead; Planner: the day
     ('L18_I', 18, 'LI', TEXT),            # Newspaper, Planner: italic lines
+    ('L24_B', 24, 'LB', TEXT),            # Newspaper: headlines
+    ('L15_R', 15, 'LR', TEXT),            # Newspaper: articles
+    ('L15_B', 15, 'LB', TEXT),
+    ('L72_B', 72, 'LB', '0123456789'),    # Planner: the day
     ('M15_R', 15, 'MR', TEXT),            # Terminal
     ('M16_R', 16, 'MR', TEXT),
     ('M18_R', 18, 'MR', TEXT),
@@ -60,6 +67,7 @@ FONTS = [
     ('M22_B', 22, 'MB', TEXT),
     ('M96_B', 96, 'MB', '0123456789:'),
     ('M64_B', 64, 'MB', '0123456789:'),
+    ('M76_B', 76, 'MB', '0123456789:'),   # Terminal: the time
 ]
 
 

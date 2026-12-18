@@ -459,6 +459,90 @@ int todayEvents(const Time& t, UpcomingEvent* ev, int cap) {
     return m;
 }
 
+// ---- Shared bits for the layouts. ----
+
+int dayOfYear(const Time& t) {
+    static const int start[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+    bool leap = (t.year % 4 == 0 && t.year % 100 != 0) || t.year % 400 == 0;
+    return start[(t.month + 11) % 12] + t.day + (leap && t.month > 2 ? 1 : 0);
+}
+
+int isoWeek(const Time& t) {
+    int wd = t.weekday == 0 ? 7 : t.weekday;  // Monday 1 … Sunday 7
+    int w = (dayOfYear(t) - wd + 10) / 7;
+    return w < 1 ? 52 : w > 52 && (dayOfYear(t) - wd + 10) % 7 < 3 ? 1 : w;
+}
+
+const char* partOfDay(int hour) {
+    return hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : hour < 22 ? "evening" : "night";
+}
+
+const char* skyWord(Sky s) {
+    switch (s) {
+        case Sky::Sun: return "sun";
+        case Sky::Partly: return "some sun";
+        case Sky::Rain: return "rain";
+        default: return "clouds";
+    }
+}
+
+// "sun by noon": the first coming hour whose sky differs from now. False if it stays the same.
+bool skyChange(const Forecast& f, TextBuf<32>& out) {
+    Sky now = weatherSky(f.code);
+    for (int k = 1; k < 8; k++) {
+        if (weatherSky(f.hours[k].code) == now) continue;
+        out.add(skyWord(weatherSky(f.hours[k].code))).add(" by ");
+        if (f.hours[k].hour == 12) out.add("noon");
+        else if (f.hours[k].hour == 0) out.add("midnight");
+        else { TextBuf<8> h; two(h, f.hours[k].hour); out.add(h.c_str()).add(":00"); }
+        return true;
+    }
+    return false;
+}
+
+const char* numberWord(int n) {
+    static const char* w[] = {"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"};
+    return n >= 0 && n <= 10 ? w[n] : "Many";
+}
+
+// The to-dos of the first list: not done first, then done. Returns how many.
+int todoOrder(int* order) {
+    if (store().listCount == 0) return 0;
+    const ListRec& l = store().lists[0];
+    int n = 0;
+    for (int i = 0; i < l.count; i++) if (!l.done[i]) order[n++] = i;
+    for (int i = 0; i < l.count; i++) if (l.done[i]) order[n++] = i;
+    return n;
+}
+
+int todoLeft() {
+    if (store().listCount == 0) return 0;
+    const ListRec& l = store().lists[0];
+    int n = 0;
+    for (int i = 0; i < l.count; i++) n += !l.done[i];
+    return n;
+}
+
+void strike(Canvas& c, int x, int y, int w) { c.fillRect(Rect(x, y, w, 2), kInk); }
+
+// A to-do row: box, text (struck through when done). Adds a tap target that ticks it.
+void todoRow(Canvas& c, const Font& f, int x, int base, int width, int box, int item) {
+    const ListRec& l = store().lists[0];
+    checkbox(c, (float)x, (float)(base - box + 3), (float)box, l.done[item]);
+    char buf[64];
+    const char* t = fit(f, l.items[item], width - box - 10, buf, sizeof buf);
+    int tw = c.text(f, x + box + 10, base, t, kInk);
+    if (l.done[item]) strike(c, x + box + 10, base - f.ascent / 3, tw);
+    hit(Rect(x - 6, base - 22, width + 12, 30), "", item);
+}
+
+int bookNow() {
+    Library& lib = library();
+    if (lib.count() == 0) return -1;
+    int b = currentBook();
+    return b >= 0 && b < lib.count() ? b : 0;
+}
+
 // Poster: the time, the temperature and the next event, as big as they go.
 void poster(Canvas& c, const WallRec& w, Context& ctx) {
     const Time& t = ctx.time();
@@ -466,17 +550,17 @@ void poster(Canvas& c, const WallRec& w, Context& ctx) {
     const char* days[7] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
     const char* months[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
     d.add(days[t.weekday % 7]).add(" ").num(t.day).add(" ").add(months[(t.month + 11) % 12]);
-    int dw = c.text(F15_6, 24, 44, d.c_str(), kInk, 1.5f);
-    wallDots(c, 24 + dw + 14, 39);
+    int dw = c.text(F15_6, 24, 38, d.c_str(), kInk, 1.5f);
+    wallDots(c, 24 + dw + 14, 33);
     int y = 92;
     if (w.show & kPartTime) {
         TextBuf<8> tm;
         hhmm(tm, t.hour, t.minute);
-        const Font& f = Canvas::measure(F148_7, tm.c_str(), -9) <= 452 ? F148_7 : F96_7;
+        const Font& f = Canvas::measure(F170_7, tm.c_str(), -9) <= 456 ? F170_7 : F112_7;
         int cap = f.ascent * 3 / 4;
-        c.text(f, 16, y + cap, tm.c_str(), kInk, f.size > 100 ? -9.0f : -3.0f);
+        c.text(f, 14, y + cap, tm.c_str(), kInk, -9);
         hit(Rect(0, y - 10, kScreenW, cap + 30), "Clock");
-        y += cap + 40;
+        y += cap + 52;
         c.fillRect(Rect(24, y, kScreenW - 48, 6), kInk);
         y += 34;
     }
@@ -484,16 +568,23 @@ void poster(Canvas& c, const WallRec& w, Context& ctx) {
         const Forecast& f = weatherNow(t);
         TextBuf<8> tp;
         tempText(tp, f.temperature);
-        int cap = F110_7.ascent * 3 / 4;
-        int x = 20 + c.text(F110_7, 20, y + cap, tp.c_str(), kInk, -4) + 16;
-        skyGlyph(c, weatherSky(f.code), (float)x, (float)(y + cap - 70), 70);
+        const Font& big = Canvas::measure(F230_7, tp.c_str(), -14) <= 440 ? F230_7 : F110_7;
+        int cap = big.ascent * 3 / 4;
+        c.text(big, 16, y + cap, tp.c_str(), kInk, big.size > 150 ? -14.0f : -4.0f);
         TextBuf<40> one, two;
+        TextBuf<32> change;
         one.add(weatherCondition(f.code)).add(" now.");
-        if (f.rainChance >= 30) two.add("Rain ").num(f.rainChance).add("% today.");
+        if (skyChange(f, change)) {
+            char* q = (char*)change.c_str();
+            if (*q >= 'a' && *q <= 'z') *q -= 32;
+            two.add(change.c_str()).add(".");
+        } else if (f.rainChance >= 30) two.add("Rain ").num(f.rainChance).add("% today.");
         else two.add("High ").num(f.high).add("°, low ").num(f.low).add("°.");
-        c.text(F30_7, 26, y + cap + 56, one.c_str(), kInk);
-        c.text(F30_7, 26, y + cap + 94, two.c_str(), kInk);
-        hit(Rect(0, y - 10, kScreenW, cap + 110), "Weather");
+        int ty = y + cap + 64;
+        if (ty + 40 > kScreenH - 110) ty = kScreenH - 150;
+        c.text(F30_7, 26, ty, one.c_str(), kInk);
+        c.text(F30_7, 26, ty + 38, two.c_str(), kInk);
+        hit(Rect(0, y - 10, kScreenW, ty + 50 - y), "Weather");
     }
     if (w.show & kPartEvents) {
         Rect bar(0, kScreenH - 96, kScreenW, 96);
@@ -519,7 +610,7 @@ void planner(Canvas& c, const WallRec& w, Context& ctx) {
     const Time& t = ctx.time();
     TextBuf<4> day;
     day.num(t.day);
-    int dw = c.text(L64_B, 24, 78, day.c_str(), kInk, -2);
+    int dw = c.text(L72_B, 22, 82, day.c_str(), kInk, -2);
     c.text(B22_B, 24 + dw + 14, 52, dayName(t.weekday), kInk);
     TextBuf<24> m;
     m.add(monthName(t.month)).add(" ").num(t.year);
@@ -756,6 +847,394 @@ void dials(Canvas& c, const WallRec& w, Context& ctx) {
     }
 }
 
+// ---- Newspaper: a front page. ----
+
+void newspaper(Canvas& c, const WallRec& w, Context& ctx) {
+    const Time& t = ctx.time();
+    const int L = 20, R = kScreenW - 20, W = R - L;
+    char buf[96];
+    // Masthead
+    c.fillRect(Rect(L, 70, W, 4), kInk);
+    c.fillRect(Rect(L, 76, W, 1), kInk);
+    TextBuf<48> mast;
+    bool hasWall = false;
+    for (const char* q = w.name; *q; q++)
+        if ((q[0] == 'W' || q[0] == 'w') && q[1] == 'a' && q[2] == 'l' && q[3] == 'l') hasWall = true;
+    mast.add("The ").add(w.name);
+    if (!hasWall) mast.add(" Wall");
+    textCentre(c, L40_B, kScreenW / 2, 124, fit(L40_B, mast.c_str(), W, buf, sizeof buf));
+    c.fillRect(Rect(L, 140, W, 1), kInk);
+    TextBuf<48> date;
+    date.add(dayName(t.weekday)).add(" ").num(t.day).add(" ").add(monthName(t.month)).add(" ").num(t.year);
+    for (char* q = (char*)date.c_str(); *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+    c.text(F13_6, L, 159, date.c_str(), kInk, 0.6f);
+    TextBuf<48> no;
+    const Forecast& f = weatherNow(t);
+    if (f.city[0]) {
+        no.add(f.city).add(" · ");
+        for (char* q = (char*)no.c_str(); *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+    }
+    no.add("NO. ").num(dayOfYear(t));
+    textRight(c, F13_6, R, 159, no.c_str());
+    c.fillRect(Rect(L, 165, W, 1), kInk);
+    c.fillRect(Rect(L, 168, W, 1), kInk);
+    wallDots(c, L, 50);
+    int y = 170;
+    // The time, as the headline
+    if (w.show & kPartTime) {
+        TextBuf<8> tm;
+        hhmm(tm, t.hour, t.minute);
+        int base = y + 14 + L96_B.ascent * 3 / 4;
+        int tw = c.text(L96_B, L, base, tm.c_str(), kInk, -3);
+        TextBuf<40> one, two;
+        one.add("Week ").num(isoWeek(t)).add(", day ").num(dayOfYear(t)).add(".");
+        int left = 365 + ((t.year % 4 == 0) ? 1 : 0) - dayOfYear(t);
+        two.num(left).add(left == 1 ? " day" : " days").add(" left this year.");
+        c.text(L18_I, L + tw + 14, base - 24, one.c_str(), kInk);
+        c.text(L18_I, L + tw + 14, base, fit(L18_I, two.c_str(), R - L - tw - 14, buf, sizeof buf), kInk);
+        hit(Rect(0, y, kScreenW, base - y + 10), "Clock");
+        y = base + 18;
+        c.fillRect(Rect(L, y, W, 1), kInk);
+    }
+    // Two columns: the weather, the day
+    bool wx = w.show & kPartWeather, ev = w.show & kPartEvents;
+    if (wx || ev) {
+        int top = y + 12, colW = (W - 29) / 2, bottom = top;
+        auto column = [&](int x, int cw, bool weather) {
+            caption(c, x, top + 11, weather ? "WEATHER" : "TODAY");
+            int yy = top + 11 + 8;
+            if (weather) {
+                TextBuf<64> head;
+                TextBuf<32> change;
+                const char* adj = weatherSky(f.code) == Sky::Sun ? "Bright" : weatherSky(f.code) == Sky::Partly ? "Mixed"
+                                  : weatherSky(f.code) == Sky::Rain ? "Wet" : "Grey";
+                head.add(adj).add(" ").add(partOfDay(t.hour));
+                if (skyChange(f, change)) head.add(", ").add(change.c_str());
+                int n = c.textWrapped(L24_B, x, yy + 22, cw, 27, head.c_str(), kInk, 3);
+                yy += 22 + (n - 1) * 27 + 10;
+                TextBuf<160> body;
+                body.add(weatherCondition(f.code)).add(" and ").num(roundTemp(f.temperature)).add("° now, reaching ")
+                    .num(f.high).add("°. Low of ").num(f.low).add("° tonight.");
+                if (f.rainChance >= 30) body.add(" ").num(f.rainChance).add("% chance of rain.");
+                n = c.textWrapped(L15_R, x, yy + 14, cw, 22, body.c_str(), kInk, 6);
+                yy += 14 + (n - 1) * 22;
+                hit(Rect(x - 6, top, cw + 12, yy - top + 10), "Weather");
+            } else {
+                UpcomingEvent evs[6];
+                int n = todayEvents(t, evs, 6);
+                TextBuf<48> head;
+                head.add(numberWord(n)).add(n == 1 ? " thing" : " things").add(" on the calendar");
+                int lines = c.textWrapped(L24_B, x, yy + 22, cw, 27, head.c_str(), kInk, 3);
+                yy += 22 + (lines - 1) * 27 + 10;
+                for (int k = 0; k < n && k < 5; k++) {
+                    yy += k ? 24 : 14;
+                    int xx = x;
+                    if (evs[k].hour >= 0) {
+                        TextBuf<8> tm;
+                        hhmm(tm, evs[k].hour, evs[k].minute);
+                        xx += c.text(L15_B, x, yy, tm.c_str(), kInk) + 8;
+                    }
+                    c.text(L15_R, xx, yy, fit(L15_R, evs[k].title, x + cw - xx, buf, sizeof buf), kInk);
+                }
+                hit(Rect(x - 6, top, cw + 12, yy - top + 10), "Calendar");
+            }
+            if (yy > bottom) bottom = yy;
+        };
+        if (wx && ev) {
+            column(L, colW, true);
+            column(L + colW + 29, colW, false);
+            c.fillRect(Rect(L + colW + 14, top, 1, bottom - top + 6), kInk);
+        } else {
+            column(L, W, wx);
+        }
+        y = bottom + 16;
+    }
+    // Notices (to-dos) and the serial (the book)
+    bool td = (w.show & kPartTodo) && store().listCount > 0, rd = (w.show & kPartReading) && bookNow() >= 0;
+    if (td || rd) {
+        c.fillRect(Rect(L, y, W, 1), kInk);
+        c.fillRect(Rect(L, y + 3, W, 1), kInk);
+        int top = y + 14, colW = (td && rd) ? (W - 14) / 2 : W;
+        int x = L;
+        if (td) {
+            caption(c, x, top + 11, "NOTICES");
+            int order[kMaxListItems], n = todoOrder(order);
+            for (int k = 0; k < n && k < 4; k++) todoRow(c, L15_R, x, top + 40 + k * 26, colW, 16, order[k]);
+            x += colW + 14;
+        }
+        if (rd) {
+            Library& lib = library();
+            int b = bookNow();
+            BookInfo info;
+            lib.info(b, info);
+            caption(c, x, top + 11, lib.fullScreen(b) ? "COMIC" : "SERIAL");
+            c.text(L18_I, x, top + 40, fit(L18_I, lib.title(b), colW, buf, sizeof buf), kInk);
+            TextBuf<80> line;
+            int sec = 0, pg = 0;
+            if (lib.position(b, sec, pg) && (sec || pg)) line.add(lib.fullScreen(b) ? "Page " : "Chapter ").num(sec + 1).add(" continues. ");
+            line.num(info.permille < 0 ? 0 : info.permille / 10).add("% read.");
+            c.textWrapped(L15_R, x, top + 64, colW, 22, line.c_str(), kInk, 3);
+            hit(Rect(x - 6, top, colW + 12, 110), "Reader");
+        }
+    }
+}
+
+// ---- Bento: rounded tiles, the important ones black. ----
+
+void tile(Canvas& c, const Rect& r, bool black) {
+    if (black) c.fillRoundRect((float)r.x, (float)r.y, (float)r.w, (float)r.h, 20, kInk);
+    else c.strokeRoundRect(r.x + 1.5f, r.y + 1.5f, r.w - 3.0f, r.h - 3.0f, 18.5f, 3, kInk);
+}
+
+void bento(Canvas& c, const WallRec& w, Context& ctx) {
+    const Time& t = ctx.time();
+    char buf[96];
+    TextBuf<24> hello;
+    hello.add("Good ").add(t.hour < 5 || t.hour >= 22 ? "night" : partOfDay(t.hour));
+    int hw = c.text(F22_6, 16, 24 + F22_6.ascent, hello.c_str(), kInk);
+    wallDots(c, 16 + hw + 14, 24 + F22_6.ascent - 8);
+    // The big black tile: the time and the date (or just the date)
+    Rect top(16, 72, 448, 180);
+    tile(c, top, true);
+    TextBuf<40> date;
+    date.add(dayName(t.weekday)).add(", ").num(t.day).add(" ").add(monthName(t.month));
+    if (w.show & kPartTime) {
+        TextBuf<8> tm;
+        hhmm(tm, t.hour, t.minute);
+        c.text(F112_7, 32, 88 + F112_7.ascent * 3 / 4, tm.c_str(), kPaper, -5);
+        c.text(F18_6, 32, 228, date.c_str(), kPaper);
+        hit(top, "Clock");
+    } else {
+        c.text(F38_7, 32, 150, dayName(t.weekday), kPaper);
+        TextBuf<24> d2;
+        d2.num(t.day).add(" ").add(monthName(t.month));
+        c.text(F30_7, 32, 200, d2.c_str(), kPaper);
+        hit(top, "Calendar");
+    }
+    // Middle row: weather (left), battery and next (right)
+    bool wx = w.show & kPartWeather, bat = w.show & kPartBattery, ev = w.show & kPartEvents;
+    int y = 264;
+    if (wx || bat || ev) {
+        bool right = bat || ev;
+        Rect wr(16, y, right ? 218 : 448, 218);
+        if (wx) {
+            const Forecast& f = weatherNow(t);
+            tile(c, wr, false);
+            skyGlyph(c, weatherSky(f.code), (float)wr.x + 16, (float)wr.y + 16, 56);
+            TextBuf<8> tp;
+            tempText(tp, f.temperature);
+            c.text(F64_7, wr.x + 16, wr.y + 84 + F64_7.ascent * 3 / 4, tp.c_str(), kInk, -2);
+            TextBuf<48> line;
+            TextBuf<32> change;
+            if (skyChange(f, change)) { line.add(change.c_str()); line.add(" · "); }
+            line.add("high ").num(f.high).add("°");
+            char* q = (char*)line.c_str();
+            if (*q >= 'a' && *q <= 'z') *q -= 32;
+            c.text(F15_4, wr.x + 16, wr.y + 194, fit(F15_4, line.c_str(), wr.w - 32, buf, sizeof buf), kInk);
+            hit(wr, "Weather");
+        }
+        int rx = wx ? 246 : 16, rw = wx ? 218 : 448;
+        int bh = (bat && ev) ? 103 : 218;
+        if (bat) {
+            Rect br(rx, y, rw, bh);
+            tile(c, br, false);
+            float lvl = ctx.batteryLevel();
+            int cy = br.y + br.h / 2;
+            caption(c, br.x + 16, cy - 8, "BATTERY");
+            TextBuf<8> pct;
+            if (lvl >= 0) pct.num((int)(lvl * 100 + 0.5f)).add("%"); else pct.add("–");
+            int pw = textRight(c, F18_6, br.right() - 16, cy + 24, pct.c_str());
+            Rect bar(br.x + 16, cy + 10, br.w - 32 - pw - 12, 18);
+            c.strokeRoundRect(bar.x + 1.25f, bar.y + 1.25f, bar.w - 2.5f, bar.h - 2.5f, 9, 2.5f, kInk);
+            if (lvl > 0) c.fillRoundRect(bar.x + 5.0f, bar.y + 5.0f, (bar.w - 10) * (lvl > 1 ? 1 : lvl), bar.h - 10.0f, 4, kInk);
+        }
+        if (ev) {
+            Rect nr(rx, bat ? y + bh + 12 : y, rw, bat ? 103 : 218);
+            tile(c, nr, true);
+            UpcomingEvent e[1];
+            int cy = nr.y + nr.h / 2;
+            if (calendarUpcoming(t, e, 1)) {
+                TextBuf<32> cap;
+                TextBuf<24> when;
+                if (e[0].daysAway == 0 && e[0].hour >= 0) { TextBuf<8> h; hhmm(h, e[0].hour, e[0].minute); when.add(h.c_str()); }
+                else whenText(when, e[0]);
+                cap.add("NEXT · ").add(when.c_str());
+                for (char* q = (char*)cap.c_str(); *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+                caption(c, nr.x + 16, cy - 8, cap.c_str(), kPaper);
+                c.text(F22_6, nr.x + 16, cy + 22, fit(F22_6, e[0].title, nr.w - 32, buf, sizeof buf), kPaper);
+            } else {
+                caption(c, nr.x + 16, cy - 8, "NEXT", kPaper);
+                c.text(F22_6, nr.x + 16, cy + 22, "Nothing planned", kPaper);
+            }
+            hit(nr, "Calendar");
+        }
+        y += 230;
+    }
+    // Bottom row: to-dos and the book
+    bool td = (w.show & kPartTodo) && store().listCount > 0, rd = (w.show & kPartReading) && bookNow() >= 0;
+    int h = kScreenH - 16 - y;
+    if (td) {
+        Rect tr(16, y, rd ? 290 : 448, h);
+        tile(c, tr, false);
+        TextBuf<24> cap;
+        cap.add("TO DO");
+        caption(c, tr.x + 16, tr.y + 28, cap.c_str());
+        int order[kMaxListItems], n = todoOrder(order);
+        int rows = (h - 60) / 36;
+        for (int k = 0; k < n && k < rows; k++) todoRow(c, F18_4, tr.x + 16, tr.y + 70 + k * 36, tr.w - 32, 22, order[k]);
+        hit(tr, "To-do");
+    }
+    if (rd) {
+        Rect rr(td ? 318 : 16, y, td ? 146 : 448, h);
+        tile(c, rr, false);
+        caption(c, rr.x + 16, rr.y + 28, "READING");
+        Library& lib = library();
+        int b = bookNow();
+        BookInfo info;
+        lib.info(b, info);
+        Rect book(rr.x + 16, rr.y + 42, rr.w - 32, rr.h - 42 - 56);
+        c.strokeRoundRect(book.x + 1.25f, book.y + 1.25f, book.w - 2.5f, book.h - 2.5f, 6, 2.5f, kInk);
+        c.textWrapped(B22_B, book.x + 10, book.y + book.h / 2 - 4, book.w - 20, 26,
+                      fit(B22_B, lib.title(b), (book.w - 20) * 3, buf, sizeof buf), kInk, 3);
+        int pm = info.permille < 0 ? 0 : info.permille;
+        Rect bar(rr.x + 16, rr.bottom() - 46, rr.w - 32, 10);
+        c.strokeRoundRect(bar.x + 1.0f, bar.y + 1.0f, bar.w - 2.0f, bar.h - 2.0f, 4, 2, kInk);
+        c.fillRect(Rect(bar.x, bar.y, bar.w * pm / 1000, bar.h), kInk);
+        TextBuf<8> pct;
+        pct.num(pm / 10).add("%");
+        c.text(F15_6, rr.x + 16, rr.bottom() - 16, pct.c_str(), kInk);
+        hit(rr, "Reader");
+    }
+}
+
+// ---- Terminal: the wall as a command's output, white on black. ----
+
+void lower(TextBuf<96>& out, const char* s, bool underscores = false) {
+    for (const char* q = s; *q; q++) {
+        char ch[2] = {(*q >= 'A' && *q <= 'Z') ? (char)(*q + 32) : *q, 0};
+        if (underscores && ch[0] == ' ') ch[0] = '_';
+        out.add(ch);
+    }
+}
+
+void terminalWall(Canvas& c, const WallRec& w, Context& ctx) {
+    const Time& t = ctx.time();
+    const Font& f = M16_R;
+    const Font& b = M15_B;
+    const int x = 20, lh = 25;
+    int y = 24 + f.ascent;
+    char buf[96];
+    auto line = [&](const char* s, bool bold = false) {
+        c.text(bold ? M16_R : f, x, y, fit(f, s, kScreenW - 2 * x, buf, sizeof buf), kInk);
+        if (bold) c.text(f, x + 1, y, buf, kInk);  // a heavier line
+        y += lh;
+    };
+    TextBuf<96> cmd;
+    cmd.add("relax@sticky:~$ wall ");
+    lower(cmd, w.name, true);
+    c.text(f, x, y, fit(f, cmd.c_str(), kScreenW - 160, buf, sizeof buf), kInk);
+    y += lh;
+    if (w.show & kPartTime) {
+        TextBuf<8> tm;
+        hhmm(tm, t.hour, t.minute);
+        int base = y - lh + 14 + M76_B.ascent * 3 / 4 + 8;
+        c.text(M76_B, x, base, tm.c_str(), kInk);
+        hit(Rect(0, y - lh, kScreenW, base - y + lh + 10), "Clock");
+        y = base + lh + 4;
+    }
+    TextBuf<64> d;
+    static const char* wd[7] = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
+    d.add(wd[t.weekday % 7]).add(" ").num(t.year).add("-");
+    { TextBuf<8> m; two(m, t.month); d.add(m.c_str()).add("-"); }
+    { TextBuf<8> dd; two(dd, t.day); d.add(dd.c_str()); }
+    d.add("  wk").num(isoWeek(t));
+    line(d.c_str());
+    (void)b;
+    if (w.show & kPartWeather) {
+        y += lh;
+        int top = y - lh;
+        line("> weather", true);
+        const Forecast& fc = weatherNow(t);
+        auto wline = [&](const char* when, int temp, int code) {
+            TextBuf<96> s;
+            TextBuf<8> tp;
+            tp.num(temp).add("°");
+            s.add("  ").add(when);
+            { int len = 0; while (when[len]) len++; for (int k = len; k < 6; k++) s.add(" "); }
+            s.add(tp.c_str());
+            for (int k = Canvas::measure(f, tp.c_str()) / Canvas::measure(f, " "); k < 5; k++) s.add(" ");
+            lower(s, weatherCondition(code));
+            line(s.c_str());
+        };
+        wline("now", roundTemp(fc.temperature), fc.code);
+        for (int k = 3; k < 8; k += 3) {
+            TextBuf<8> h;
+            two(h, fc.hours[k].hour);
+            h.add("h");
+            wline(h.c_str(), fc.hours[k].temperature, fc.hours[k].code);
+        }
+        TextBuf<64> lo;
+        lo.add("  low   ").num(fc.low).add("°");
+        if (fc.rainChance >= 30) lo.add("  rain ").num(fc.rainChance).add("%");
+        line(lo.c_str());
+        hit(Rect(0, top, kScreenW, y - top), "Weather");
+    }
+    if (w.show & kPartEvents) {
+        y += lh;
+        int top = y - lh;
+        line("> today", true);
+        UpcomingEvent ev[4];
+        int n = todayEvents(t, ev, 4);
+        if (!n) line("  nothing planned");
+        for (int k = 0; k < n && k < 3; k++) {
+            TextBuf<96> s;
+            s.add("  ");
+            if (ev[k].hour >= 0) { TextBuf<8> tm; hhmm(tm, ev[k].hour, ev[k].minute); s.add(tm.c_str()); }
+            else s.add("all day");
+            s.add("  ");
+            lower(s, ev[k].title);
+            line(s.c_str());
+        }
+        hit(Rect(0, top, kScreenW, y - top), "Calendar");
+    }
+    if ((w.show & kPartTodo) && store().listCount > 0) {
+        y += lh;
+        TextBuf<32> h;
+        h.add("> todo (").num(todoLeft()).add(" left)");
+        line(h.c_str(), true);
+        int order[kMaxListItems], n = todoOrder(order);
+        const ListRec& l = store().lists[0];
+        for (int k = 0; k < n && k < 4; k++) {
+            TextBuf<96> s;
+            s.add(l.done[order[k]] ? "  [x] " : "  [ ] ");
+            lower(s, l.items[order[k]]);
+            hit(Rect(0, y - lh + 6, kScreenW, lh), "", order[k]);
+            line(s.c_str());
+        }
+    }
+    if ((w.show & kPartReading) && bookNow() >= 0) {
+        y += lh;
+        int top = y - lh;
+        line("> reading", true);
+        Library& lib = library();
+        int bk = bookNow();
+        BookInfo info;
+        lib.info(bk, info);
+        int pm = info.permille < 0 ? 0 : info.permille;
+        TextBuf<96> s, name;
+        lower(name, lib.title(bk), true);
+        s.add("  ").add(fit(f, name.c_str(), 150, buf, sizeof buf)).add("  [");
+        for (int k = 0; k < 16; k++) s.add(k < pm * 16 / 1000 ? "#" : "-");
+        s.add("] ").num(pm / 10).add("%");
+        line(s.c_str());
+        hit(Rect(0, top, kScreenW, y - top), "Reader");
+    }
+    y += lh;
+    int pw = c.text(f, x, y, "relax@sticky:~$ ", kInk);
+    c.fillRect(Rect(x + pw, y - f.ascent + 2, 10, f.ascent), kInk);  // the cursor
+    invert(c, Rect(0, 0, kScreenW, kScreenH), 0);  // white on black
+}
+
 // The skins' header: the wall's name and the dots.
 void skinHeader(Canvas& c, const WallRec& w) {
     if (gStyle == WallStyle::Newspaper) {
@@ -843,6 +1322,9 @@ void WallApp::draw(Canvas& c, Context& ctx) {
             case WallStyle::Poster: poster(c, shown, ctx); break;
             case WallStyle::Planner: planner(c, shown, ctx); break;
             case WallStyle::Timeline: timeline(c, shown, ctx); break;
+            case WallStyle::Newspaper: newspaper(c, shown, ctx); break;
+            case WallStyle::Bento: bento(c, shown, ctx); break;
+            case WallStyle::Terminal: terminalWall(c, shown, ctx); break;
             default: dials(c, shown, ctx); break;
         }
         return;

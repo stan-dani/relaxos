@@ -34,11 +34,11 @@ struct Widget {
     uint8_t opt = 0;  // To-do / Calendar: how many (0 = as many as fit)
 };
 
-// How a wall looks (design "RelaxOS Wall", Wall styles, 17 Dec). Skins draw the wall's own
-// widgets in another look; layouts have a fixed arrangement and show the parts ticked in `show`.
+// How a wall looks (design "RelaxOS Wall", Wall styles). Boxes: the widgets you place on the grid.
+// The others are layouts drawn after the mockups: a fixed arrangement showing the parts ticked in `show`.
 enum class WallStyle : uint8_t {
-    Boxes, Bento, Newspaper, Terminal,  // skins
-    Poster, Planner, Timeline, Dials,   // layouts
+    Boxes,                                                          // your own grid
+    Bento, Newspaper, Terminal, Poster, Planner, Timeline, Dials,  // layouts
     Count
 };
 enum WallPart : uint8_t {
