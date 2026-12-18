@@ -150,6 +150,7 @@ nav.tabs a[aria-current=page]{font-weight:700}nav.tabs a[aria-current=page] span
   <div id="grid" class="grid"></div>
   <div id="selPanel" class="hidden" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
    <div style="display:flex;justify-content:space-between;align-items:center"><b id="selName" style="font-size:17px"></b><button class="btn light" style="min-height:36px" onclick="removeWidget()">Remove</button></div>
+   <div id="pickWrap" class="hidden"><label class="cap" for="pick" style="display:block;margin:12px 0 8px">Shows</label><select class="field" id="pick" onchange="W().widgets[sel].opt=+this.value;dirtyWall();renderGrid()"></select></div>
    <div class="cap" style="margin:12px 0 8px">Size</div><div class="sizes" id="sizes"></div>
   </div>
   <div class="cap" style="margin:16px 0 8px">Add a widget</div><div class="addgrid" id="addList"></div>
@@ -275,6 +276,10 @@ const PRESETS=[
  ['Gallery','boxes',[['photos',0,0,4,5],['clock',0,5,2,2],['weather',2,5,2,2],['drift',0,7,4,1]]]];
 const SIZES=[[1,1],[2,1],[2,2],[4,1],[4,2],[2,4],[4,4]];
 const kindLabel=k=>(walls.kinds.find(x=>x.id==k)||{label:k}).label;
+// Picture widgets: what they can show (opt 0 = automatic, n = choice n - 1).
+const AUTO={photos:'A different photo every hour',games:'Sudoku',reader:'The book you are reading',drift:'Lake'};
+const choicesOf=k=>(walls.choices||{})[k];
+const choiceName=x=>{const c=choicesOf(x.kind);return c&&x.opt>0&&c[x.opt-1]?c[x.opt-1]:''};
 async function loadWalls(force){if(walls&&!force&&wDirty)return renderWalls();try{walls=await api('/api/walls');wcur=Math.min(walls.current||0,walls.walls.length-1);wDirty=false;sel=-1;renderWalls()}catch(e){toast('Could not load the walls.')}}
 function renderWalls(){
  const st=s=>(walls.styles.find(x=>x.id==(s||'boxes'))||walls.styles[0]).label;
@@ -293,10 +298,12 @@ function renderGrid(){
  const g=$("grid"),wd=Math.min(360,g.parentNode.clientWidth-38);S=wd/480;g.style.width=wd+6+'px';g.style.height=800*S+6+'px';
  let h=`<div style="position:absolute;left:${16*S}px;top:${22*S}px;font-weight:800;font-size:13px">${esc(W().name)}</div><div style="position:absolute;right:${16*S}px;top:${20*S}px;width:${112*S}px;height:${34*S}px;border:2px solid var(--ink);border-radius:20px;box-sizing:border-box"></div>`;
  for(let c=0;c<COLS;c++)for(let r=0;r<ROWS;r++)h+=`<span class="cell" style="left:${cellX(c)}px;top:${cellY(r)}px;width:${103*S}px;height:${80*S}px"></span>`;
- W().widgets.forEach((x,i)=>{h+=`<div class="wd${i==sel?' sel':''}" data-i="${i}" style="left:${cellX(x.col)}px;top:${cellY(x.row)}px;width:${(x.w*115-12)*S}px;height:${(x.h*90-10)*S}px"><b>${esc(kindLabel(x.kind))}</b><small>${x.w}×${x.h}</small><span class="rs" data-rs="1"></span></div>`});
+ W().widgets.forEach((x,i)=>{h+=`<div class="wd${i==sel?' sel':''}" data-i="${i}" style="left:${cellX(x.col)}px;top:${cellY(x.row)}px;width:${(x.w*115-12)*S}px;height:${(x.h*90-10)*S}px"><b>${esc(kindLabel(x.kind))}</b><small>${x.w}×${x.h}${choiceName(x)?' · '+esc(choiceName(x)):''}</small><span class="rs" data-rs="1"></span></div>`});
  g.innerHTML=h;
  const x=W().widgets[sel];
  $('selPanel').classList.toggle('hidden',!x);
+ $('pickWrap').classList.toggle('hidden',!x||!choicesOf(x.kind));
+ if(x&&choicesOf(x.kind)){const c=choicesOf(x.kind);$('pick').innerHTML=`<option value="0">${esc(AUTO[x.kind]||'Automatic')}</option>`+c.map((n,i)=>`<option value="${i+1}"${x.opt==i+1?' selected':''}>${esc(n)}</option>`).join('');if(!x.opt)$('pick').value='0'}
  if(x){$('selName').textContent=kindLabel(x.kind);$('sizes').innerHTML=SIZES.map(([a,b])=>`<button aria-pressed="${x.w==a&&x.h==b}" onclick="setSize(${a},${b})">${a}×${b}</button>`).join('')}
 }
 function overlaps(i,c,r,w,h){return W().widgets.some((o,j)=>j!=i&&c<o.col+o.w&&o.col<c+w&&r<o.row+o.h&&o.row<r+h)}

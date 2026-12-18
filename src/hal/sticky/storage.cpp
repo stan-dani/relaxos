@@ -3,6 +3,8 @@
 #include <LittleFS.h>
 #include "../../core/store.h"
 #include "../../core/wall.h"
+#include "../../core/books.h"
+#include "../../apps/apps.h"
 
 namespace relax {
 namespace storage {
@@ -199,6 +201,17 @@ void wallsJson(String& out, bool withKinds) {
             JsonObject o = st.add<JsonObject>();
             o["id"] = in.id; o["label"] = in.label;
         }
+        // What the picture widgets can show (a widget's opt = the index here + 1; 0 = automatic).
+        JsonObject ch = d["choices"].to<JsonObject>();
+        JsonArray ph = ch["photos"].to<JsonArray>();
+        for (int i = 0; i < store().photoCount; i++) ph.add(store().photos[i].name);
+        JsonArray gm = ch["games"].to<JsonArray>();
+        for (int i = 0; i < appItemCount("Games"); i++) gm.add(appItemName("Games", i));
+        JsonArray bk = ch["reader"].to<JsonArray>();
+        for (int i = 0; i < library().count() && i < 40; i++) bk.add(library().title(i));
+        JsonArray dr = ch["drift"].to<JsonArray>();
+        static const char* scenes[] = {"Lake", "Rain", "Snow", "Night", "Falls"};
+        for (const char* n : scenes) dr.add(n);
     }
     serializeJson(d, out);
 }

@@ -30,6 +30,7 @@ public:
     // (cropped to its shape, black and white; drawn full size in the scratch buffer first).
     int items() const { return itemCount(); }
     const char* metaOf(int i) const { return itemMeta(i); }
+    const char* nameOf(int i) const { return itemName(i); }
     void drawFilled(Canvas& c, Context& ctx, int i, const Rect& box);
 
 protected:

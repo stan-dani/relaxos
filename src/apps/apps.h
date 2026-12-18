@@ -10,5 +10,7 @@ void registerApps(System& system);
 // (cropped, black and white), and the status line of one of its items.
 void drawAppPicture(const char* app, int item, Canvas& c, Context& ctx, const Rect& box);
 const char* appItemMeta(const char* app, int item);
+const char* appItemName(const char* app, int item);
+int appItemCount(const char* app);
 
 }  // namespace relax

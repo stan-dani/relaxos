@@ -153,6 +153,7 @@ struct Content {
     bool bar = false;        // show `frac` as a bar under the lines
     bool sky = false; Sky skyKind = Sky::Cloud;
     bool todo = false, photo = false, scene = false, game = false;
+    int item = -1;           // the photo, game, book or Drift scene shown
     const char* app = "";
 };
 
@@ -163,7 +164,7 @@ int currentPhoto(const Time& t) {
     return n > 0 ? (dayOfYear(t) * 24 + t.hour) % n : -1;  // changes every hour
 }
 
-void describe(WidgetKind k, Context& ctx, Content& d) {
+void describe(WidgetKind k, int opt, Context& ctx, Content& d) {
     const Time& t = ctx.time();
     d.app = widgetInfo(k).app;
     switch (k) {
@@ -218,8 +219,10 @@ void describe(WidgetKind k, Context& ctx, Content& d) {
             Library& lib = library();
             d.label.add("READING");
             if (lib.count() == 0) { d.big.add("No books"); addLine(d, "Add some in the setup app"); break; }
-            int b = currentBook();
+            int b = opt > 0 && opt - 1 < lib.count() ? opt - 1 : currentBook();  // chosen, or the one being read
             if (b < 0 || b >= lib.count()) b = 0;
+            d.item = b;
+            if (opt > 0 && b != currentBook()) { d.label.len = 0; d.label.buf[0] = 0; d.label.add("BOOK"); }
             BookInfo info; lib.info(b, info);
             d.big.add(lib.title(b));
             int pm = info.permille < 0 ? 0 : info.permille;
@@ -241,22 +244,28 @@ void describe(WidgetKind k, Context& ctx, Content& d) {
             break;
         }
         case WidgetKind::Photos: {
-            int p = currentPhoto(t);
+            int p = opt > 0 && opt - 1 < store().photoCount ? opt - 1 : currentPhoto(t);  // chosen, or one an hour
+            d.item = p;
             d.label.add("PHOTO");
             d.big.add(p >= 0 ? store().photos[p].name : "No photos");
             d.photo = p >= 0;
             break;
         }
         case WidgetKind::Games: {
-            d.label.add("SUDOKU");
-            d.big.add(appItemMeta("Games", 2)[0] ? appItemMeta("Games", 2) : "Play");
-            addLine(d, "Today's puzzle");
+            int g = opt > 0 && opt - 1 < appItemCount("Games") ? opt - 1 : 2;  // Sudoku unless chosen
+            d.item = g;
+            for (const char* q = appItemName("Games", g); *q; q++) { char ch[2] = {(*q >= 'a' && *q <= 'z') ? (char)(*q - 32) : *q, 0}; d.label.add(ch); }
+            const char* meta = appItemMeta("Games", g);
+            d.big.add(meta[0] ? meta : "Play");
+            addLine(d, "Tap to play");
             d.game = true;
             break;
         }
         case WidgetKind::Drift:
+            static const char* names[5] = {"Lake", "Rain", "Snow", "Night", "Falls"};
+            d.item = opt > 0 && opt <= 5 ? opt - 1 : 0;
             d.label.add("DRIFT");
-            d.big.add("Lake");
+            d.big.add(names[d.item]);
             d.scene = true;
             break;
         case WidgetKind::Day: {
@@ -348,8 +357,8 @@ void ring(Canvas& c, int cx, int cy, int r, float frac, int width) {
     if (frac > 0.005f) c.arc((float)cx, (float)cy, (float)r, -90, -90 + 360 * (frac > 1 ? 1 : frac), (float)width, gCol);
 }
 
-// A small lake scene for the Drift widget: black, a sun, dotted hills, white ripples.
-void driftScene(Canvas& c, const Rect& r) {
+// A small Drift scene for the widget, on black: 0 Lake, 1 Rain, 2 Snow, 3 Night, 4 Falls.
+void driftScene(Canvas& c, const Rect& r, int scene) {
     c.fillRoundRect((float)r.x, (float)r.y, (float)r.w, (float)r.h, 6, kInk);
     Rect cl = r.intersect(c.clip());
     int horizon = r.y + r.h * 58 / 100;
@@ -357,22 +366,45 @@ void driftScene(Canvas& c, const Rect& r) {
         for (int x = cl.x; x < cl.right(); x++) {
             float u = (float)(x - r.x) / r.w;
             int ridge = r.y + (int)(r.h * (0.38f + 0.12f * __builtin_sinf(u * 9.0f) + 0.06f * __builtin_sinf(u * 23.0f)));
-            if (y > ridge && y < horizon && ((x >> 1) + (y >> 1)) % 2 == 0) c.plot(x, y, kPaper);
+            bool dots = ((x >> 1) + (y >> 1)) % 2 == 0;
+            switch (scene) {
+                case 1:  // rain: slanted streaks over a grey sky
+                    if (((x + (y - r.y) / 3) % 9) < 2 && ((y - r.y) / 6 + (x / 9)) % 4 < 2) c.plot(x, y, kPaper);
+                    break;
+                case 2:  // snow: white field, flakes
+                    if (y > ridge + 6) c.plot(x, y, kPaper);
+                    else if (((unsigned)(x / 3 * 73856093) ^ (unsigned)(y / 3 * 19349663)) % 23 == 0 && x % 3 == 0 && y % 3 == 0) c.fillRect(Rect(x, y, 2, 2), kPaper);
+                    break;
+                case 3:  // night: stars, a dark ridge
+                    if (y < ridge && x % 3 == 0 && y % 3 == 0 && ((unsigned)(x * 73856093) ^ (unsigned)(y * 19349663)) % 37 == 0) c.fillRect(Rect(x, y, 2, 2), kPaper);
+                    break;
+                case 4: {  // falls: a white band down the middle, spray at the bottom
+                    int mid = r.x + r.w / 2, half = r.w / 7 + (y - r.y) / 12;
+                    if (x > mid - half && x < mid + half && ((y >> 1) + (x >> 2)) % 3) c.plot(x, y, kPaper);
+                    else if (y > r.bottom() - r.h / 5 && dots) c.plot(x, y, kPaper);
+                    break;
+                }
+                default:  // lake: dotted hills down to the water
+                    if (y > ridge && y < horizon && dots) c.plot(x, y, kPaper);
+                    break;
+            }
         }
-    c.disc(r.x + r.w * 0.72f, r.y + r.h * 0.24f, r.h * 0.1f + 2, kPaper);
-    for (int k = 0; k < 3; k++) {
-        int y = horizon + (k + 1) * (r.bottom() - horizon) / 4;
-        int x0 = r.x + r.w * (8 + k * 13) / 100, x1 = x0 + r.w * (30 + k * 7) / 100;
-        if (x1 > r.right() - 6) x1 = r.right() - 6;
-        c.fillRect(Rect(x0, y, x1 - x0, 2), kPaper);
-    }
+    if (scene == 0 || scene == 3) c.disc(r.x + r.w * 0.72f, r.y + r.h * 0.24f, r.h * 0.1f + 2, kPaper);
+    if (scene == 3) c.disc(r.x + r.w * 0.72f + r.h * 0.05f, r.y + r.h * 0.22f, r.h * 0.09f + 1, kInk);  // a crescent
+    if (scene == 0 || scene == 3)
+        for (int k = 0; k < 3; k++) {
+            int y = horizon + (k + 1) * (r.bottom() - horizon) / 4;
+            int x0 = r.x + r.w * (8 + k * 13) / 100, x1 = x0 + r.w * (30 + k * 7) / 100;
+            if (x1 > r.right() - 6) x1 = r.right() - 6;
+            c.fillRect(Rect(x0, y, x1 - x0, 2), kPaper);
+        }
 }
 
 void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
     Rect r = wallCell(w.col, w.row, w.w, w.h);
     gCol = kInk;
     Content d;
-    describe(w.kind, ctx, d);
+    describe(w.kind, w.opt, ctx, d);
     Rect in = frame(c, r, w.kind);
     bool line = r.h < 90 && r.w > 200;  // a one-row strip
     bool small = !line && (r.w < 120 || r.h < 90);
@@ -413,8 +445,8 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
             int nameH = small ? 0 : bodyLh;
             Rect pic(in.x, y + 2, in.w, room - nameH - 4);
             if (d.game) { pic.h = room - 2 * bodyLh - 8; }
-            if (d.scene) driftScene(c, pic);
-            else if (pic.w > 8 && pic.h > 8) drawAppPicture(d.photo ? "Photos" : "Games", d.photo ? currentPhoto(ctx.time()) : 2, c, ctx, pic);
+            if (d.scene) driftScene(c, pic, d.item);
+            else if (pic.w > 8 && pic.h > 8) drawAppPicture(d.photo ? "Photos" : "Games", d.item, c, ctx, pic);
             if (!small) {
                 int by = pic.bottom() + body.ascent + 4;
                 c.text(body, in.x, by, fit(body, d.big.c_str(), in.w, buf, sizeof buf), gCol);
@@ -443,8 +475,7 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
             if (w.kind == WidgetKind::Reader && !small && library().count() > 0 && room >= 100 && in.w >= 190) {
                 int ch = room, cw = ch * 2 / 3;
                 if (cw > in.w * 2 / 5) { cw = in.w * 2 / 5; ch = cw * 3 / 2; }
-                int b = currentBook();
-                if (b < 0 || b >= library().count()) b = 0;
+                int b = d.item >= 0 ? d.item : 0;
                 if (library().drawCover(b, c, in.x, y, cw, ch)) {
                     c.strokeRoundRect(in.x + 1.0f, y + 1.0f, cw - 2.0f, ch - 2.0f, 4, 2, gCol);
                     in.x += cw + 12;

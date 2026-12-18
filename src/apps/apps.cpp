@@ -45,6 +45,16 @@ const char* appItemMeta(const char* app, int item) {
     return g && item >= 0 && item < g->items() ? g->metaOf(item) : "";
 }
 
+const char* appItemName(const char* app, int item) {
+    GalleryApp* g = gallery(app);
+    return g && item >= 0 && item < g->items() ? g->nameOf(item) : "";
+}
+
+int appItemCount(const char* app) {
+    GalleryApp* g = gallery(app);
+    return g ? g->items() : 0;
+}
+
 void registerApps(System& s) {
     s.addApp(gWall);
     s.addApp(gClock);
