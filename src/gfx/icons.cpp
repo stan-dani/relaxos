@@ -125,6 +125,15 @@ void drawIcon(Canvas& c, Icon icon, float x, float y, float size, float stroke, 
             p.roundRect(3, 13, 7.5f, 8, 2);
             p.roundRect(13.5f, 13, 7.5f, 8, 2);
             break;
+        case Icon::Drift:  // a sun over hills, water below
+            p.ring(16.5f, 6.5f, 2.8f);
+            p.line(2, 15, 8, 9);
+            p.line(8, 9, 12, 13);
+            p.line(12, 13, 15, 10.5f);
+            p.line(15, 10.5f, 22, 15);
+            p.line(2, 18.5f, 22, 18.5f);
+            p.line(6, 21.5f, 18, 21.5f);
+            break;
     }
 }
 

@@ -8,6 +8,7 @@
 #include "weather/weather_app.h"
 #include "reader/reader_app.h"
 #include "games/games_app.h"
+#include "drift/drift_app.h"
 
 namespace relax {
 
@@ -21,6 +22,7 @@ CalendarApp gCalendar;
 WeatherApp gWeather;
 ReaderApp gReader;
 GamesApp gGames;
+DriftApp gDrift;
 }  // namespace
 
 void registerApps(System& s) {
@@ -33,6 +35,7 @@ void registerApps(System& s) {
     s.addApp(gWeather);
     s.addApp(gReader);
     s.addApp(gGames);
+    s.addApp(gDrift);
 }
 
 }  // namespace relax
