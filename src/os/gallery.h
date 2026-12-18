@@ -26,6 +26,12 @@ public:
         return Rect(kLeft + (i % 2) * (kCardW + kGap), kGridTop + (i / 2) * (kCardH + kGap), kCardW, kCardH);
     }
 
+    // For the Wall's widgets: how many items, one's status line, and one drawn to fill `box`
+    // (cropped to its shape, black and white; drawn full size in the scratch buffer first).
+    int items() const { return itemCount(); }
+    const char* metaOf(int i) const { return itemMeta(i); }
+    void drawFilled(Canvas& c, Context& ctx, int i, const Rect& box);
+
 protected:
     virtual const char* subtitle() const = 0;
     virtual int itemCount() const = 0;

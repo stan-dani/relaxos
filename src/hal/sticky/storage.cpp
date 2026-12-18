@@ -176,7 +176,6 @@ void wallsJson(String& out, bool withKinds) {
         JsonObject o = a.add<JsonObject>();
         o["name"] = ws.walls[i].name;
         o["style"] = wallStyleInfo(ws.walls[i].style).id;
-        o["show"] = ws.walls[i].show;
         JsonArray wa = o["widgets"].to<JsonArray>();
         for (int k = 0; k < ws.walls[i].count; k++) {
             const Widget& w = ws.walls[i].widgets[k];
@@ -198,10 +197,7 @@ void wallsJson(String& out, bool withKinds) {
         for (int i = 0; i < (int)WallStyle::Count; i++) {
             const WallStyleInfo& in = wallStyleInfo((WallStyle)i);
             JsonObject o = st.add<JsonObject>();
-            o["id"] = in.id; o["label"] = in.label; o["layout"] = in.layout;
-            JsonArray parts = o["parts"].to<JsonArray>();
-            for (int b = 1; b < 128; b <<= 1)
-                if (in.parts & b) { JsonObject q = parts.add<JsonObject>(); q["bit"] = b; q["label"] = wallPartLabel(b); }
+            o["id"] = in.id; o["label"] = in.label;
         }
     }
     serializeJson(d, out);
@@ -216,7 +212,6 @@ bool setWalls(JsonObjectConst o) {
         WallRec& w = ws.walls[ws.count++];
         copyText(w.name, sizeof w.name, wo["name"] | "Wall");
         if (!wallStyle(wo["style"] | "boxes", w.style)) w.style = WallStyle::Boxes;
-        w.show = (uint8_t)(wo["show"] | 0x7F);
         for (JsonObjectConst x : wo["widgets"].as<JsonArrayConst>()) {
             if (w.count >= kMaxWidgets) break;
             WidgetKind kind;

@@ -47,7 +47,22 @@ h1{margin:22px 0 0;font-size:32px;font-weight:800;letter-spacing:-.8px;line-heig
 .wcard[aria-pressed=true] span.box{border:3px solid var(--ink)}
 .wcard .n{font-size:14px}.wcard[aria-pressed=true] .n{font-weight:700}
 .addw{flex:none;width:72px;height:150px;border-radius:12px;border:2px dashed var(--ink);background:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.styles{display:flex;gap:10px;overflow-x:auto;padding:10px 2px 6px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:8px 2px 4px}
+.chips button{flex:none;min-height:38px;padding:0 14px;border-radius:19px;border:2px solid var(--ink);background:#fff;font-size:13px;font-weight:500;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:#fff;font-weight:700}
+.grid{position:relative;margin:0 auto;background:#fff;border:3px solid var(--ink);border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+.grid .cell{position:absolute;border:1.5px dashed var(--line);border-radius:6px}
+.grid .wd{position:absolute;box-sizing:border-box;border:2px solid var(--ink);border-radius:8px;background:#fff;padding:5px 6px;cursor:grab;overflow:hidden}
+.grid .wd b{display:block;font-size:12px}.grid .wd small{font-size:10px;color:var(--grey)}
+.grid .wd.sel{border-width:3px;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink);z-index:2}
+.grid .wd .rs{position:absolute;right:-1px;bottom:-1px;width:26px;height:26px;display:none;cursor:nwse-resize}
+.grid .wd.sel .rs{display:block}.grid .wd .rs::after{content:"";position:absolute;right:3px;bottom:3px;width:13px;height:13px;border-radius:50%;background:var(--ink);border:2px solid #fff}
+.grid .wd.bad{opacity:.45}
+.sizes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.sizes button{min-height:40px;border-radius:12px;border:2px solid var(--ink);background:#fff;font-size:12px;font-weight:600;cursor:pointer}
+.sizes button[aria-pressed=true]{background:var(--ink);color:#fff}
+.addgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.addgrid button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:12px;border:2px solid var(--line);background:#fff;font-size:12px;font-weight:600;cursor:pointer;min-height:48px;justify-content:center}
 .st{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;padding:0;font-size:12px;cursor:pointer}
 .st .th{width:56px;height:84px;padding:5px;border-radius:9px;background:#fff;border:2px solid var(--line);display:flex;flex-direction:column;gap:3px}
 .st[aria-pressed=true]{font-weight:700}.st[aria-pressed=true] .th{border:3px solid var(--ink)}
@@ -124,16 +139,21 @@ nav.tabs a[aria-current=page]{font-weight:700}nav.tabs a[aria-current=page] span
 </section>
 
 <section id="wall" class="hidden">
-<h1>Wall</h1><p class="sub">Pick a design for each wall. Swipe on the Sticky to switch.</p>
+<h1>Wall</h1><p class="sub">Arrange the widgets, then pick a style. Swipe on the Sticky to switch walls.</p>
 <div class="stack">
  <div class="walls" id="wallCards"></div>
  <div class="card" id="wallEditor">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><label style="flex:1;min-width:0"><span class="hidden">Wall name</span><input class="field" id="wName" maxlength="20" style="font-weight:800;font-size:19px;background:#fff;border-color:transparent;padding:0 4px" oninput="W().name=this.value;dirtyWall()"></label><button class="btn" id="wShow" onclick="saveWalls(true)">Show now</button></div>
-  <p class="hint" id="wKind" style="margin:2px 4px 0"></p>
-  <div class="cap" style="margin-top:14px">Style</div>
-  <div class="styles" id="styles"></div>
-  <div id="wParts"></div>
-  <div id="wBoxes" class="hidden" style="margin-top:10px"><p class="hint">You place the boxes yourself on this style.</p><a class="btn light full" style="margin-top:10px;text-decoration:none" id="arrange" href="/wall">Arrange the boxes</a></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><label style="flex:1;min-width:0"><span class="hidden">Wall name</span><input class="field" id="wName" maxlength="20" style="font-weight:800;font-size:19px;background:#fff;border-color:transparent;padding:0 4px" oninput="W().name=this.value;dirtyWall()"></label><button class="btn" onclick="saveWalls(true)">Show now</button></div>
+  <div class="cap" style="margin-top:12px">Style</div>
+  <div class="chips" id="styles"></div>
+  <p class="hint" style="margin:10px 2px 8px">Drag a widget to move it, its dot to resize it. Tap one to change it.</p>
+  <div id="grid" class="grid"></div>
+  <div id="selPanel" class="hidden" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+   <div style="display:flex;justify-content:space-between;align-items:center"><b id="selName" style="font-size:17px"></b><button class="btn light" style="min-height:36px" onclick="removeWidget()">Remove</button></div>
+   <div class="cap" style="margin:12px 0 8px">Size</div><div class="sizes" id="sizes"></div>
+  </div>
+  <div class="cap" style="margin:16px 0 8px">Add a widget</div><div class="addgrid" id="addList"></div>
+  <div class="cap" style="margin:16px 0 8px">Start from a design</div><div class="chips" id="presets" style="flex-wrap:wrap"></div>
   <div style="display:flex;gap:10px;margin-top:16px"><button class="btn light" onclick="delWall()">Delete wall</button><button class="btn" style="flex:1" id="wSave" onclick="saveWalls(false)">Save</button></div>
  </div>
 </div>
@@ -241,34 +261,74 @@ async function loadStatus(){
 async function act(what,msg){try{await api('/api/do?what='+what,{method:'POST'});toast(msg);setTimeout(loadStatus,1500)}catch(e){toast('Could not reach the Sticky.')}}
 function sleepNow(){if(confirm('Put the Sticky to sleep? Wi-Fi turns off and this page stops working until you tap its pill again.'))act('sleep','Going to sleep.')}
 
-// ---- Wall
-let walls=null,wcur=0,wDirty=false;
-const W=()=>walls.walls[wcur];
-const TH={boxes:'<div class="o" style="height:16px"></div><div style="display:flex;gap:3px"><div class="o" style="flex:1;height:18px"></div><div class="o" style="flex:1;height:18px"></div></div><div class="o" style="flex:1"></div>',
- bento:'<div class="k" style="height:16px;border-radius:4px"></div><div style="display:flex;gap:3px"><div class="o" style="flex:1;height:18px"></div><div class="k" style="flex:1;height:18px;border-radius:4px"></div></div><div class="o" style="flex:1"></div>',
- newspaper:'<div class="k" style="height:3px"></div><div class="k" style="height:6px;margin:0 6px"></div><div class="k" style="height:12px;width:60%"></div><div style="flex:1;background:repeating-linear-gradient(var(--ink) 0 1px,transparent 1px 4px)"></div>',
- terminal:'<div class="k" style="flex:1;border-radius:3px;padding:4px;display:flex;flex-direction:column;gap:3px"><div style="height:8px;width:70%;background:#fff"></div><div style="height:2px;width:50%;background:#fff"></div><div style="height:2px;width:80%;background:#fff"></div><div style="height:2px;width:60%;background:#fff"></div></div>',
- poster:'<div class="k" style="height:16px;width:90%"></div><div class="k" style="height:2px"></div><div class="k" style="height:22px;width:55%"></div><div style="flex:1"></div><div class="k" style="height:10px"></div>',
- planner:'<div class="k" style="height:10px;width:40%"></div><div style="flex:1;background:repeating-linear-gradient(transparent 0 4px,var(--ink) 4px 5px)"></div>',
- timeline:'<div style="flex:1;position:relative"><div class="k" style="position:absolute;left:8px;top:0;bottom:0;width:2px"></div><div class="o" style="position:absolute;left:14px;top:8px;width:24px;height:8px"></div><div class="o" style="position:absolute;left:14px;top:30px;width:24px;height:8px"></div><div class="k" style="position:absolute;left:5px;top:18px;width:8px;height:8px;border-radius:50%"></div></div>',
- dials:'<div class="k" style="height:10px;width:60%"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;flex:1;align-content:center"><span style="aspect-ratio:1;border:3px solid var(--ink);border-radius:50%"></span><span style="aspect-ratio:1;border:3px solid var(--ink);border-radius:50%"></span><span style="aspect-ratio:1;border:3px solid var(--ink);border-radius:50%"></span><span style="aspect-ratio:1;border:3px solid var(--ink);border-radius:50%"></span></div>'};
-const styleOf=w=>walls.styles.find(s=>s.id==(w.style||'boxes'))||walls.styles[0];
-async function loadWalls(force){if(walls&&!force&&wDirty)return renderWalls();try{walls=await api('/api/walls');walls.styles=walls.styles||[];wcur=Math.min(walls.current||0,walls.walls.length-1);wDirty=false;renderWalls()}catch(e){toast('Could not load the walls.')}}
+// ---- Wall: your arrangement on the 4 x 8 grid, and its style
+let walls=null,wcur=0,wDirty=false,sel=-1;
+const W=()=>walls.walls[wcur], COLS=4, ROWS=8;
+const PRESETS=[
+ ['Morning','bento',[['clock',0,0,4,2],['weather',0,2,2,2],['calendar',2,2,2,2],['todo',0,4,2,3],['reader',2,4,2,2],['battery',2,6,1,1],['drift',3,6,1,1],['notes',0,7,4,1]]],
+ ['Poster','poster',[['clock',0,0,4,3],['weather',0,3,4,3],['calendar',0,6,4,2]]],
+ ['Newspaper','newspaper',[['clock',0,0,4,2],['weather',0,2,2,3],['calendar',2,2,2,3],['todo',0,5,2,3],['reader',2,5,2,3]]],
+ ['Planner','planner',[['calendar',0,0,4,4],['todo',0,4,4,3],['reader',0,7,4,1]]],
+ ['Timeline','timeline',[['clock',0,0,4,2],['calendar',0,2,4,3],['weather',0,5,4,2],['notes',0,7,4,1]]],
+ ['Dials','dials',[['clock',0,0,4,2],['day',0,2,2,3],['battery',2,2,2,3],['reader',0,5,2,3],['todo',2,5,2,3]]],
+ ['Terminal','terminal',[['clock',0,0,4,2],['weather',0,2,4,2],['calendar',0,4,4,2],['todo',0,6,4,2]]],
+ ['Gallery','boxes',[['photos',0,0,4,5],['clock',0,5,2,2],['weather',2,5,2,2],['drift',0,7,4,1]]]];
+const SIZES=[[1,1],[2,1],[2,2],[4,1],[4,2],[2,4],[4,4]];
+const kindLabel=k=>(walls.kinds.find(x=>x.id==k)||{label:k}).label;
+async function loadWalls(force){if(walls&&!force&&wDirty)return renderWalls();try{walls=await api('/api/walls');wcur=Math.min(walls.current||0,walls.walls.length-1);wDirty=false;sel=-1;renderWalls()}catch(e){toast('Could not load the walls.')}}
 function renderWalls(){
- $('wallCards').innerHTML=walls.walls.map((w,i)=>`<button class="wcard" aria-pressed="${i==wcur}" onclick="wcur=${i};renderWalls()"><span class="box">${esc(styleOf(w).label)}</span><span class="n">${esc(w.name)}${i==walls.current?' <span class="tag">NOW</span>':''}</span></button>`).join('')+(walls.walls.length<6?`<button class="addw" aria-label="Add a wall" onclick="addWall()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`:'');
- const w=W(),st=styleOf(w);
- $('wName').value=w.name;
- $('wKind').textContent=st.layout?'Ready-made design: '+st.label:'Your own layout: '+w.widgets.length+' boxes';
- $('styles').innerHTML=walls.styles.map(s=>`<button class="st" aria-pressed="${s.id==st.id}" onclick="W().style='${s.id}';dirtyWall();renderWalls()"><span class="th">${TH[s.id]||''}</span>${esc(s.label)}</button>`).join('');
- const show=w.show??127;
- $('wParts').innerHTML=st.layout?'<div class="cap" style="margin-top:8px">Show</div><div style="margin-top:6px">'+st.parts.map(p=>`<label class="sw">${esc(p.label)}<input type="checkbox" ${show&p.bit?'checked':''} onchange="togglePart(${p.bit},this.checked)"></label>`).join('')+'</div>':'';
- $('wBoxes').classList.toggle('hidden',st.layout);$('arrange').href='/wall#'+wcur;
+ const st=s=>(walls.styles.find(x=>x.id==(s||'boxes'))||walls.styles[0]).label;
+ $('wallCards').innerHTML=walls.walls.map((w,i)=>`<button class="wcard" aria-pressed="${i==wcur}" onclick="wcur=${i};sel=-1;renderWalls()"><span class="box">${esc(st(w.style))}</span><span class="n">${esc(w.name)}${i==walls.current?' <span class="tag">NOW</span>':''}</span></button>`).join('')+(walls.walls.length<6?`<button class="addw" aria-label="Add a wall" onclick="addWall()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`:'');
+ const w=W();$('wName').value=w.name;
+ $('styles').innerHTML=walls.styles.map(s=>`<button aria-pressed="${s.id==(w.style||'boxes')}" onclick="W().style='${s.id}';dirtyWall();renderWalls()">${esc(s.label)}</button>`).join('');
+ $('addList').innerHTML=walls.kinds.map(k=>`<button onclick="addWidget('${k.id}')">${esc(k.label)}</button>`).join('');
+ $('presets').innerHTML=PRESETS.map((p,i)=>`<button onclick="usePreset(${i})">${p[0]}</button>`).join('');
+ renderGrid();
  $('wSave').textContent=wDirty?'Save':'Saved';$('wSave').disabled=!wDirty;
 }
+// The grid: the Sticky's 480 x 800 scaled to fit; cells as on the Sticky (wallCell).
+let S=0.7;
+const cellX=c=>(16+c*115)*S, cellY=r=>(72+r*90)*S;
+function renderGrid(){
+ const g=$("grid"),wd=Math.min(360,g.parentNode.clientWidth-38);S=wd/480;g.style.width=wd+6+'px';g.style.height=800*S+6+'px';
+ let h=`<div style="position:absolute;left:${16*S}px;top:${22*S}px;font-weight:800;font-size:13px">${esc(W().name)}</div><div style="position:absolute;right:${16*S}px;top:${20*S}px;width:${112*S}px;height:${34*S}px;border:2px solid var(--ink);border-radius:20px;box-sizing:border-box"></div>`;
+ for(let c=0;c<COLS;c++)for(let r=0;r<ROWS;r++)h+=`<span class="cell" style="left:${cellX(c)}px;top:${cellY(r)}px;width:${103*S}px;height:${80*S}px"></span>`;
+ W().widgets.forEach((x,i)=>{h+=`<div class="wd${i==sel?' sel':''}" data-i="${i}" style="left:${cellX(x.col)}px;top:${cellY(x.row)}px;width:${(x.w*115-12)*S}px;height:${(x.h*90-10)*S}px"><b>${esc(kindLabel(x.kind))}</b><small>${x.w}×${x.h}</small><span class="rs" data-rs="1"></span></div>`});
+ g.innerHTML=h;
+ const x=W().widgets[sel];
+ $('selPanel').classList.toggle('hidden',!x);
+ if(x){$('selName').textContent=kindLabel(x.kind);$('sizes').innerHTML=SIZES.map(([a,b])=>`<button aria-pressed="${x.w==a&&x.h==b}" onclick="setSize(${a},${b})">${a}×${b}</button>`).join('')}
+}
+function overlaps(i,c,r,w,h){return W().widgets.some((o,j)=>j!=i&&c<o.col+o.w&&o.col<c+w&&r<o.row+o.h&&o.row<r+h)}
+function inGrid(c,r,w,h){return c>=0&&r>=0&&w>=1&&h>=1&&c+w<=COLS&&r+h<=ROWS}
+function freeSpot(w,h){for(let r=0;r+h<=ROWS;r++)for(let c=0;c+w<=COLS;c++)if(!overlaps(-1,c,r,w,h))return[c,r];return null}
+function addWidget(kind){if(W().widgets.length>=16)return toast('16 widgets per wall at most.');const k=walls.kinds.find(x=>x.id==kind)||{w:1,h:1};
+ let sz=[k.w||1,k.h||1],spot=freeSpot(...sz);if(!spot){sz=[1,1];spot=freeSpot(1,1)}if(!spot)return toast('The wall is full: remove or shrink a widget first.');
+ W().widgets.push({kind,col:spot[0],row:spot[1],w:sz[0],h:sz[1],opt:0});sel=W().widgets.length-1;dirtyWall();renderWalls()}
+function setSize(w,h){const x=W().widgets[sel];let c=Math.min(x.col,COLS-w),r=Math.min(x.row,ROWS-h);
+ if(overlaps(sel,c,r,w,h)){const s=freeSpotFor(sel,w,h);if(!s)return toast('No room for that size here.');[c,r]=s}
+ Object.assign(x,{col:c,row:r,w,h});dirtyWall();renderGrid()}
+function freeSpotFor(i,w,h){for(let r=0;r+h<=ROWS;r++)for(let c=0;c+w<=COLS;c++)if(!overlaps(i,c,r,w,h))return[c,r];return null}
+function removeWidget(){W().widgets.splice(sel,1);sel=-1;dirtyWall();renderGrid()}
+function usePreset(i){const p=PRESETS[i];if(W().widgets.length&&!confirm('Replace this wall’s widgets with the '+p[0]+' design?'))return;
+ W().style=p[1];W().widgets=p[2].map(([kind,col,row,w,h])=>({kind,col,row,w,h,opt:0}));sel=-1;dirtyWall();renderWalls()}
+// Dragging: move a widget by its body, resize it by the dot. Snaps to cells; refused where it would overlap.
+let drag=null;
+$('grid').addEventListener('pointerdown',e=>{const el=e.target.closest('.wd');if(!el)return;const i=+el.dataset.i,x=W().widgets[i];
+ if(sel!=i){sel=i;renderGrid()}const el2=$('grid').querySelector(`.wd[data-i="${i}"]`);
+ drag={i,el:el2,rs:!!e.target.dataset.rs,x0:e.clientX,y0:e.clientY,o:{...x},moved:false};el2.setPointerCapture(e.pointerId);e.preventDefault()});
+$('grid').addEventListener('pointermove',e=>{if(!drag)return;const dx=(e.clientX-drag.x0)/S,dy=(e.clientY-drag.y0)/S;if(Math.abs(dx)+Math.abs(dy)>6)drag.moved=true;
+ const o=drag.o;let c=o.col,r=o.row,w=o.w,h=o.h;
+ if(drag.rs){w=Math.max(1,Math.min(COLS-o.col,o.w+Math.round(dx/115)));h=Math.max(1,Math.min(ROWS-o.row,o.h+Math.round(dy/90)))}
+ else{c=Math.max(0,Math.min(COLS-o.w,o.col+Math.round(dx/115)));r=Math.max(0,Math.min(ROWS-o.h,o.row+Math.round(dy/90)))}
+ drag.to={col:c,row:r,w,h};const bad=overlaps(drag.i,c,r,w,h);
+ Object.assign(drag.el.style,{left:cellX(c)+'px',top:cellY(r)+'px',width:(w*115-12)*S+'px',height:(h*90-10)*S+'px'});drag.el.classList.toggle('bad',bad);drag.el.querySelector('small').textContent=w+'×'+h});
+function endDrag(){if(!drag)return;const d=drag;drag=null;if(d.to&&d.moved&&!overlaps(d.i,d.to.col,d.to.row,d.to.w,d.to.h)&&inGrid(d.to.col,d.to.row,d.to.w,d.to.h)){Object.assign(W().widgets[d.i],d.to);dirtyWall()}else if(d.moved)toast('That spot is taken.');renderGrid()}
+$('grid').addEventListener('pointerup',endDrag);$('grid').addEventListener('pointercancel',endDrag);
+addEventListener('resize',()=>{if(walls&&!$('wall').classList.contains('hidden'))renderGrid()});
 function dirtyWall(){wDirty=true;$('wSave').textContent='Save';$('wSave').disabled=false}
-function togglePart(bit,on){const s=W().show??127;W().show=on?s|bit:s&~bit;dirtyWall()}
-function addWall(){walls.walls.push({name:'Wall '+(walls.walls.length+1),style:'bento',show:127,widgets:[]});wcur=walls.walls.length-1;dirtyWall();renderWalls()}
-function delWall(){if(walls.walls.length<2)return toast('Keep at least one wall.');if(!confirm('Delete the wall “'+W().name+'”?'))return;walls.walls.splice(wcur,1);if(walls.current>=walls.walls.length)walls.current=0;wcur=Math.max(0,wcur-1);dirtyWall();renderWalls()}
+function addWall(){if(walls.walls.length>=6)return;const p=PRESETS[0];walls.walls.push({name:'Wall '+(walls.walls.length+1),style:p[1],widgets:p[2].map(([kind,col,row,w,h])=>({kind,col,row,w,h,opt:0}))});wcur=walls.walls.length-1;sel=-1;dirtyWall();renderWalls()}
+function delWall(){if(walls.walls.length<2)return toast('Keep at least one wall.');if(!confirm('Delete the wall “'+W().name+'”?'))return;walls.walls.splice(wcur,1);if(walls.current>=walls.walls.length)walls.current=0;wcur=Math.max(0,wcur-1);sel=-1;dirtyWall();renderWalls()}
 async function saveWalls(showIt){try{await post('/api/walls',{current:wcur,walls:walls.walls});walls.current=wcur;wDirty=false;renderWalls();toast(showIt?'The Sticky shows '+W().name+'.':'Saved. The Sticky shows '+W().name+'.')}catch(e){toast('Could not save: '+e.message)}}
 
 // ---- Library

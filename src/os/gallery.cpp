@@ -154,6 +154,22 @@ void GalleryApp::drawList(Canvas& c, Context& ctx) {
     }
 }
 
+void GalleryApp::drawFilled(Canvas& c, Context& ctx, int i, const Rect& box) {
+    Canvas& s = ctx.scratch();
+    s.clear(kPaper);
+    drawItem(s, i, ctx.time());
+    // The part of the full picture with the box's shape, centred.
+    int sw = kScreenW, sh = kScreenW * box.h / (box.w > 0 ? box.w : 1);
+    if (sh > kScreenH) { sh = kScreenH; sw = kScreenH * box.w / (box.h > 0 ? box.h : 1); }
+    int sx = (kScreenW - sw) / 2, sy = (kScreenH - sh) / 2;
+    Rect clip = box.intersect(c.clip());
+    for (int y = clip.y; y < clip.bottom(); y++)
+        for (int x = clip.x; x < clip.right(); x++) {
+            int px = sx + (x - box.x) * sw / box.w, py = sy + (y - box.y) * sh / box.h;
+            c.plot(x, y, s.get(px, py) < 128 ? kInk : kPaper);
+        }
+}
+
 // Draw the design full size into the scratch buffer, then shrink it 0.3x to black and white with a
 // plain threshold. No dither and no dotted border: isolated single pixels made the Sticky's panel
 // show thin vertical streaks above and below the thumbnails (phase 1 test on the device).
