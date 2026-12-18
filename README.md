@@ -1,16 +1,27 @@
 # RelaxOS
 
 A calm, e-ink-first operating system for the Seeed reTerminal Sticky (ESP32-S3, 3.97" 800×480
-touch e-paper). Nine apps: **Wall** (your own pages of widgets from the other apps), Clock,
-Photos, Notes, To-do, Calendar, Weather, Reader and Games. Most share one pattern: a list of
-designs, then one design full screen. See [docs/PLAN.md](docs/PLAN.md).
+touch e-paper). Ten apps: **Wall** (your own pages of widgets from the other apps), Clock,
+Photos, Notes, To-do, Calendar, Weather, Reader, Games and **Drift** (slow ambient scenes by
+colour cycling). Most share one pattern: a list of designs, then one design full screen. See
+[docs/PLAN.md](docs/PLAN.md).
 
 **Status: phases 0–4 done, phase 5 (power and polish) in progress; open work is in the GitHub
-issues.** It runs on the Sticky: Wi-Fi settings and content pages, weather, an ICS calendar, a
-battery log, light and deep sleep. Everything is set up from the browser: open `http://relaxos.local` for the setup app (Home, Wall, Library, Lists, Settings; save it to your home screen).
-Reader shows EPUB books (memory card or internal) on a cover carousel with each book's own cover
-in black and white; add books on the content page or with `bash setup-mac.sh books <address>`. Games has
-Chess, 2048 and six of Simon Tatham's puzzles (Sudoku, Mines, Pattern, Light Up, Bridges, Net).
+issues.** It runs on the Sticky: weather, an ICS calendar, a battery log, light and deep sleep.
+
+- **Setup app:** open `http://relaxos.local` (tap the status pill first to turn Wi-Fi on). Home
+  (status and quick actions), Wall, Library, Lists and Settings; save it to your phone's home screen.
+- **Wall:** arrange widgets on a 4 × 8 grid, at any size, then pick one of eight styles (Boxes,
+  Bento, Newspaper, Terminal, Poster, Planner, Timeline, Dials). Every app has a widget; Photos,
+  Games, Reader and Drift can show a chosen photo, game, book or scene, and a tap opens it. Walls
+  can be full screen, without the status pill. Ready-made designs are starting points.
+- **Reader:** EPUB books (memory card or internal) on a cover carousel, each with its own cover in
+  black and white, and manga: `bash setup-mac.sh manga book.cbz` cuts the pages into panels
+  (`.rlx`) for the small screen. Add books in the setup app or with `bash setup-mac.sh books <address>`.
+- **Games:** Chess, 2048 and six of Simon Tatham's puzzles (Sudoku, Mines, Pattern, Light Up,
+  Bridges, Net).
+- **Drift:** Lake, Rain, Snow, Night and Falls. Each scene is drawn once into a map of palette
+  entries; a frame only turns the palette (one look-up a pixel), about a frame a second on e-paper.
 
 ## Screenshots
 
@@ -25,6 +36,12 @@ and the sleeping screen: the pill shows a moon and when the Sticky fell asleep.
 The Wall (Morning, Reading and Calm walls) and the Reader's shelf:
 
 ![Wall and Reader](docs/images/screens/overview-wall-reader.png)
+
+One wall in the eight styles, and the setup app on a phone:
+
+![Wall styles](docs/images/screens/overview-wall-styles.png)
+
+![Setup app](docs/images/screens/setup-app-phone.png)
 
 Single screens are in [docs/images/screens](docs/images/screens).
 
