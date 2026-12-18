@@ -1,4 +1,5 @@
-// Drift: a slow ambient scene, the e-paper answer to colour cycling. Four dithered scenes (Lake,
+// Drift: ambient scenes by colour cycling (as in the classic palette-cycling pictures): each scene
+// is drawn once into a map of palette entries, and a frame only turns the palette. Four dithered scenes (Lake,
 // Rain, Snow, Night) where one part moves: clouds drift and the water ripples, rain falls, snow
 // drifts down, stars twinkle. A new frame every few seconds, redrawing only the part that moves. It plays for a few
 // minutes after you open it or tap, then rests (so the Sticky can sleep); while asleep the scene
@@ -37,6 +38,8 @@ private:
     uint32_t startedAt_ = 0;  // ms
     uint32_t lastFrame_ = 0;
     int sinceFull_ = 0;    // partial frames since the last full refresh (ghosting)
+    int slow_ = 0;         // steps every 10 minutes: clouds move on
+    int mapScene_ = -1, mapSlow_ = -1;  // what the colour-cycling map in the scratch buffer holds
 };
 
 }  // namespace relax

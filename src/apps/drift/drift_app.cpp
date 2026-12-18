@@ -46,34 +46,66 @@ float sinf_(float x) {  // no libm in the wasm build: a small sine
     return 0.225f * (y * (y < 0 ? -y : y) - y) + y;
 }
 
-// Where the moving parts are, per scene (redrawn each frame).
-const Rect kLakeClouds(0, 70, 480, 230), kLakeWater(0, 520, 480, 170);
+// Where the cycling parts are, per scene (redrawn each frame).
+const Rect kLakeWater(0, 520, 480, 170);
 const Rect kRainArea(0, 70, 480, 630);
-const Rect kNightSky(0, 60, 480, 340), kNightWater(0, 560, 480, 130);
+const Rect kNightSky(0, 60, 480, 400), kNightWater(0, 520, 480, 170);
 
 constexpr int kHorizon = 520;  // the water line
 
-// Sun or moon height from the real time: 0 at the horizon, 1 at the top.
+// Sun height from the real time: 0 at the horizon, 1 at the top, -1 at night.
 float sunHeight(const Time& t) {
     float h = t.hour + t.minute / 60.0f;
     float d = (h - 6) / 12;  // 6:00 rise, 18:00 set
     return d < 0 || d > 1 ? -1 : sinf_(d * 3.14159265f);
 }
 
-int lakeGrey(int x, int y, int frame, const Time& t) {
+// ---- Colour cycling, on a 1-bit screen ----
+// Each scene is drawn once into a map with one byte per pixel: 0 black, 1 white, or a palette
+// entry. Entry v >= 2: k = (v - 2) >> 1 is the place in the scene's cycle, bit 0 what the pixel
+// shows when its entry is off (the dithered background: 0 black, 1 white). Each frame only the
+// palette turns: palOn(k, frame) says which entries are lit (white). Drawing a frame is one table
+// look-up per pixel; nothing of the scene is worked out again.
+inline uint8_t cyc(int k, bool bgWhite) { return (uint8_t)(2 + (k << 1) + (bgWhite ? 1 : 0)); }
+inline int wrap(int v, int m) { v %= m; return v < 0 ? v + m : v; }
+
+// Rain: k 0..95 a streak's place along its track (lit: a 26 px streak, falling 28 px a frame);
+// k 96..119 a puddle ring's radius (lit: a ring 2 px wide, growing 3 px a frame).
+// Snow: k = 42 * g + p, p the place along a flake track, g how far off the track's centre (the
+// flake's shape: 5, 5, 3 rows). 4 px a frame. Tracks lean with the wind, each its own way. Lake: k 0..63 a ripple's phase, 5 a frame.
+// Night: k 0..7 a star's twinkle (5 of 8 frames lit), k 8..39 the moon's path on the water.
+bool palOn(int scene, int k, int f) {
+    switch (scene) {
+        case 1:
+            if (k < 96) return wrap(k - f * 28, 96) < 26;
+            return wrap(k - 96 - f * 3, 24) < 2;
+        case 2: {  // a round flake 5 px wide
+            static const int len[3] = {5, 5, 3}, off[3] = {0, 0, 1};
+            int g = k / 42, q = k % 42;
+            return wrap(q - f * 4 - off[g], 42) < len[g];
+        }
+        case 3:
+            if (k < 8) return (k + f) % 8 < 5;
+            return wrap(k - 8 - f * 4, 32) < 14;
+        default:
+            return wrap(k - f * 5, 64) < 10;
+    }
+}
+
+// The still picture: a grey (0 black … 255 white) for each pixel. `slow` moves clouds and stars a
+// little every 10 minutes.
+int lakeGrey(int x, int y, int slow, const Time& t) {
     float sun = sunHeight(t);
     bool night = sun < 0;
     if (y < kHorizon) {
         int g = night ? 70 + y / 10 : 205 + y * 40 / kHorizon;  // sky, lighter towards the horizon
-        // the sun (or moon) on an arc
         float h = t.hour + t.minute / 60.0f;
         float across = night ? ((h < 6 ? h + 24 : h) - 18) / 12 : (h - 6) / 12;
         float sx = 40 + across * 400, sy = 330 - (night ? sinf_(across * 3.14159265f) : sun) * 220;
         float dx = x - sx, dy = y - sy;
         if (dx * dx + dy * dy < 34 * 34) g = night ? 245 : 255;
         else if (!night && dx * dx + dy * dy < 46 * 46) g = 240;
-        // clouds: soft blobs drifting right
-        float shift = frame * 5.0f;
+        float shift = slow * 25.0f;
         for (int k = 0; k < 3; k++) {
             float cx = (float)(((int)(k * 190 + shift * (1 + k * 0.4f))) % 700) - 110, cy = 120.0f + k * 55;
             float ex = (x - cx) / (90 + k * 20), ey = (y - cy) / 30.0f;
@@ -81,121 +113,129 @@ int lakeGrey(int x, int y, int frame, const Time& t) {
             float r2 = ex * ex + ey * ey * (y < cy ? 1.6f - bump : 3.0f);
             if (r2 < 1) g = r2 > 0.8f || y > cy + 14 ? (night ? 120 : 175) : (night ? 150 : 250);
         }
-        // mountains: far, then near
         float far = 360 + ridge((float)x, 140, 1) * 70;
         float nearR = 430 + ridge((float)x, 90, 2) * 60;
         if (y > far) g = night ? 40 : 150;
         if (y > nearR) g = night ? 15 : 70;
         return g;
     }
-    if (y < 690) {  // water: the sky darker, with ripples that move
-        int g = night ? 45 : 140;
-        float s = sinf_(x * 0.045f + (y - kHorizon) * 0.9f - frame * 0.8f) + sinf_(x * 0.013f - frame * 0.35f + y * 0.2f);
-        if (s > 1.35f - (y - kHorizon) * 0.002f) g = night ? 200 : 245;
-        else if (s < -1.2f) g = night ? 10 : 80;
-        return g;
-    }
-    return night ? 0 : 25;  // the near shore
+    if (y < 690) return night ? 45 : 80;  // the water, dark enough for white ripples
+    return night ? 0 : 25;
 }
 
-int rainGrey(int x, int y, int frame, const Time& t) {
-    (void)t;
-    int g;
-    if (y < 420) g = 95 + y / 12;  // low sky
-    else if (y < 470 + (int)(ridge((float)x, 120, 3) * 40)) g = 55;  // a dark hill line
-    else g = 120;                  // wet ground
-    // streaks: slanted lines, 3 px wide, falling 70 px a frame (each column at its own phase)
-    int fx = x + y / 4;            // slant
-    int col = fx / 24;
-    float r = hash(col * 7 + 3);
-    int len = 44, phase = (int)((r + 1) * 400), period = 280;
-    int pos = (y - frame * 70 - phase) % period;
-    if (pos < 0) pos += period;
-    int pos2 = (y - frame * 70 - phase - period / 2 - 37) % period;
-    if (pos2 < 0) pos2 += period;
-    if (fx % 24 < 3 && (pos < len || (r > 0 && pos2 < len)) && y < 700) g = 255;
-    // puddles: rings that grow
-    if (y > 600 && y < 700) {
-        for (int k = 0; k < 4; k++) {
-            float cx = 70 + k * 115 + hash(k) * 20, cy = 630 + (k % 2) * 30;
-            float rad = (float)(((frame + k * 3) % 6) * 7 + 6);
-            float dx = (x - cx) / 2.6f, dy = (float)(y - cy);
-            float d2 = dx * dx + dy * dy;
-            if (d2 > (rad - 1.5f) * (rad - 1.5f) && d2 < (rad + 1.5f) * (rad + 1.5f)) g = 245;
-        }
-    }
-    if (y >= 690) g = 30;
-    return g;
+int rainGrey(int x, int y) {
+    if (y < 420) return 95 + y / 12;
+    if (y < 470 + (int)(ridge((float)x, 120, 3) * 40)) return 55;
+    if (y >= 690) return 30;
+    return 120;
 }
 
-// Snow: flakes falling slowly (6 to 12 px a frame) and swaying, over pines and a white field.
-int snowGrey(int x, int y, int frame, const Time& t) {
-    (void)t;
-    int g = 150 + y / 9;  // a soft grey sky
+float pineAt(int k, float& px, float& hgt) {
+    px = 30 + k * 70 + hash(k * 5) * 20;
+    hgt = 110 + hash(k * 9) * 60;
+    return 470 + ridge(px, 150, 8) * 40 + 8;
+}
+
+int snowGrey(int x, int y) {
+    int g = 70 + y / 10;  // darker than the flakes
     float hill = 470 + ridge((float)x, 150, 8) * 40;
-    if (y > hill) g = 250;  // snow on the ground
-    // pines: dark triangles along the hill
+    if (y > hill) g = 250;
     for (int k = 0; k < 7; k++) {
-        float px = 30 + k * 70 + hash(k * 5) * 20, base = 470 + ridge(px, 150, 8) * 40 + 8;
-        float hgt = 110 + hash(k * 9) * 60, half = hgt * 0.32f;
-        float dy = base - y;
+        float px, hgt, base = pineAt(k, px, hgt), half = hgt * 0.32f, dy = base - y;
         if (dy > 0 && dy < hgt) {
-            float wdt = half * (1 - dy / hgt);
-            float teeth = ((int)dy % 22) / 22.0f;  // layered branches
+            float wdt = half * (1 - dy / hgt), teeth = ((int)dy % 22) / 22.0f;
             if (x > px - wdt * (0.7f + 0.3f * teeth) && x < px + wdt * (0.7f + 0.3f * teeth)) g = 35;
         }
-        if (dy > -10 && dy <= 0 && x > px - 4 && x < px + 4) g = 35;  // trunk
-    }
-    // flakes: in columns of 30 px, four per column, each its own speed and sway
-    int col = x / 30;
-    for (int k = 0; k < 4; k++) {
-        int id = col * 4 + k;
-        float sp = 6 + (hash(id * 3) + 1) * 3;           // 6 … 12 px a frame
-        float size = 3.5f + (hash(id * 5) + 1) * 2.0f;     // 3.5 … 7.5 px
-        float fy = (float)(((int)((hash(id) + 1) * 400 + frame * sp)) % 700) + 60;
-        float fx = col * 30 + 15 + sinf_(frame * 0.25f + id) * 8;
-        float dx = x - fx, dy = y - fy;
-        if (dx * dx + dy * dy <= size * size) return y > hill ? 120 : 255;
+        if (dy > -10 && dy <= 0 && x > px - 4 && x < px + 4) g = 35;
     }
     if (y >= 700) g = 240;
     return g;
 }
 
-int nightGrey(int x, int y, int frame, const Time& t) {
-    (void)t;
+int nightGrey(int x, int y) {
     if (y < kHorizon) {
         int g = 18 + y / 14;
-        // stars: fixed places, some twinkle (bigger / smaller) each frame
-        int cell = (y / 24) * 40 + x / 24;
-        float r = hash(cell * 13 + 5);
-        if (r > 0.55f) {
-            int sx = (cell % 40) * 24 + (int)((hash(cell) + 1) * 9), sy = (cell / 40) * 24 + (int)((hash(cell + 999) + 1) * 9);
-            bool bright = hash(cell * 3 + frame) > 0.2f;
-            int dx = x - sx, dy = y - sy;
-            if ((dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) ||
-                (bright && ((dx == 0 && dy >= -4 && dy <= 4) || (dy == 0 && dx >= -4 && dx <= 4))))
-                g = 255;
-        }
-        // the moon, a crescent
         float mx = 340, my = 150, dx = x - mx, dy = y - my;
         if (dx * dx + dy * dy < 44 * 44) {
             float ox = dx - 20, oy = dy + 8;
             g = ox * ox + oy * oy < 40 * 40 ? 18 : 250;
         }
-        float hill = 450 + ridge((float)x, 110, 5) * 55;
-        if (y > hill) g = 0;
+        if (y > 450 + ridge((float)x, 110, 5) * 55) g = 0;
         return g;
     }
-    if (y < 690) {  // water with the moon's path shimmering
-        int g = 20;
-        float s = sinf_(x * 0.06f + (y - kHorizon) * 1.1f - frame * 0.9f);
-        int dx = x - 340;
-        float width = 30 + (y - kHorizon) * 0.35f;
-        if (dx > -width && dx < width && s > 0.2f) g = 230;
-        else if (s > 0.92f) g = 90;
-        return g;
+    return y < 690 ? 20 : 0;
+}
+
+// One pixel of the map: the still picture, dithered, or a palette entry where something cycles.
+uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
+    switch (scene) {
+        case 1: {  // Rain
+            int g = rainGrey(x, y);
+            bool bg = !ink(x, y, g);
+            int fx = x + y / 4;
+            if (y >= 70 && y < 700 && fx % 24 < 3) {
+                int col = fx / 24;
+                return cyc(wrap(y + (int)((hash(col * 7 + 3) + 1) * 300), 96), bg);
+            }
+            if (y > 600 && y < 700)
+                for (int k = 0; k < 4; k++) {
+                    float cx = 70 + k * 115 + hash(k) * 20, cy = 630 + (k % 2) * 30;
+                    float dx = (x - cx) / 2.6f, dy = (float)(y - cy);
+                    float d = __builtin_sqrtf(dx * dx + dy * dy);
+                    if (d < 46) return cyc(96 + wrap((int)d + k * 7, 24), bg);
+                }
+            return bg ? 1 : 0;
+        }
+        case 2: {  // Snow
+            int g = snowGrey(x, y);
+            bool bg = !ink(x, y, g);
+            float hill = 470 + ridge((float)x, 150, 8) * 40;
+            if (y >= 60 && y < hill - 4) {
+                // tracks 26 px apart, leaning: x moves 1 px for every 5 down (some 1 for 8)
+                for (int lean = 0; lean < 2; lean++) {
+                    int sx = x - y / (lean ? 8 : 5) + 400;
+                    int j = sx / 26, cx = j * 26 + 13 + (int)(hash(j * 11 + lean * 97) * 8);
+                    int dx = sx - cx;
+                    if (dx >= -2 && dx <= 2 && hash(j * 17 + 1 + lean * 53) > 0.35f)
+                        return cyc(42 * (dx < 0 ? -dx : dx) + wrap(y + (int)((hash(j * 29 + lean) + 1) * 300), 42), bg);
+                }
+            }
+            return bg ? 1 : 0;
+        }
+        case 3: {  // Night
+            int g = nightGrey(x, y);
+            bool bg = !ink(x, y, g);
+            if (y < kHorizon && y > 60) {
+                int cell = (y / 24) * 40 + x / 24;
+                if (hash(cell * 13 + 5 + slow * 0) > 0.55f) {
+                    int sx = (cell % 40) * 24 + (int)((hash(cell) + 1) * 9), sy = (cell / 40) * 24 + (int)((hash(cell + 999) + 1) * 9);
+                    int dx = x - sx, dy = y - sy;
+                    bool hidden = y > 450 + ridge((float)x, 110, 5) * 55;
+                    if (!hidden && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) return 1;  // the star
+                    if (!hidden && ((dx == 0 && dy >= -4 && dy <= 4) || (dy == 0 && dx >= -4 && dx <= 4)))
+                        return cyc(wrap(cell * 5, 8), bg);  // its rays twinkle
+                }
+            }
+            if (y >= kHorizon && y < 690) {
+                float ph = x * 0.06f + (y - kHorizon) * 1.1f;
+                int k = wrap((int)(ph / 6.2831853f * 32), 32);
+                int dx = x - 340;
+                float width = 30 + (y - kHorizon) * 0.35f;
+                if (dx > -width && dx < width) return cyc(8 + k, bg);
+            }
+            return bg ? 1 : 0;
+        }
+        default: {  // Lake
+            int g = lakeGrey(x, y, slow, t);
+            bool bg = !ink(x, y, g);
+            if (y >= kHorizon && y < 690) {
+                float ph = x * 0.045f + (y - kHorizon) * 0.9f;
+                float gate = sinf_(x * 0.013f + y * 0.2f + slow);
+                if (gate > -0.4f) return cyc(wrap((int)(ph / 6.2831853f * 64), 64), bg);
+            }
+            return bg ? 1 : 0;
+        }
     }
-    return 0;
 }
 
 }  // namespace
@@ -203,11 +243,27 @@ int nightGrey(int x, int y, int frame, const Time& t) {
 void DriftApp::draw(Canvas& c, Context& ctx) {
     const Time& t = ctx.time();
     Rect r = c.clip();
-    for (int y = r.y; y < r.bottom(); y++)
+    // The map lives in the scratch buffer (other apps use it too): made again on a full redraw
+    // (opening Drift, a new scene, clearing ghosting) and when the scene steps on (10 minutes).
+    Canvas& s = ctx.scratch();
+    uint8_t* map = s.pixels();
+    bool whole = r.x == 0 && r.y == 0 && r.w == kScreenW && r.h == kScreenH;
+    if (whole || mapScene_ != scene_ || mapSlow_ != slow_) {
+        for (int y = 0; y < 700; y++)
+            for (int x = 0; x < kScreenW; x++) map[y * kScreenW + x] = cell(scene_, x, y, slow_, t);
+        mapScene_ = scene_;
+        mapSlow_ = slow_;
+    }
+    // Turn the palette: which entries are lit this frame.
+    bool lit[127];
+    for (int k = 0; k < 127; k++) lit[k] = palOn(scene_, k, frame_);
+    uint8_t* px = c.pixels();
+    int bottom = r.bottom() < 700 ? r.bottom() : 700;
+    for (int y = r.y; y < bottom; y++)
         for (int x = r.x; x < r.right(); x++) {
-            int g = scene_ == 0 ? lakeGrey(x, y, frame_, t) : scene_ == 1 ? rainGrey(x, y, frame_, t)
-                  : scene_ == 2 ? snowGrey(x, y, frame_, t) : nightGrey(x, y, frame_, t);
-            c.plot(x, y, ink(x, y, g) ? kInk : kPaper);
+            uint8_t v = map[y * kScreenW + x];
+            bool white = v < 2 ? v == 1 : (lit[(v - 2) >> 1] || (v & 1) == 1);
+            px[y * c.width() + x] = white ? kPaper : kInk;
         }
     // The name and what tapping does, on a white band at the bottom.
     Rect band(0, 700, kScreenW, 100);
@@ -239,7 +295,7 @@ void DriftApp::step(Context& ctx) {
         return;
     }
     switch (scene_) {
-        case 0: ctx.invalidate(kLakeClouds, "drift frame"); ctx.invalidate(kLakeWater, "drift frame"); break;
+        case 0: ctx.invalidate(kLakeWater, "drift frame"); break;
         case 1: case 2: ctx.invalidate(kRainArea, "drift frame"); break;
         default: ctx.invalidate(kNightSky, "drift frame"); ctx.invalidate(kNightWater, "drift frame"); break;
     }
@@ -249,6 +305,7 @@ void DriftApp::step(Context& ctx) {
 void DriftApp::onMinute(Context& ctx) {
     if (playing_ || ctx.time().minute % 10 != 0) return;
     frame_++;
+    slow_++;
     ctx.invalidate(Rect(0, 60, kScreenW, 640), "drift: ten minutes on");
 }
 
