@@ -1,7 +1,7 @@
 // Drift: ambient scenes by colour cycling (as in the classic palette-cycling pictures): each scene
-// is drawn once into a map of palette entries, and a frame only turns the palette. Four dithered scenes (Lake,
-// Rain, Snow, Night) where one part moves: clouds drift and the water ripples, rain falls, snow
-// drifts down, stars twinkle. A new frame every few seconds, redrawing only the part that moves. It plays for a few
+// is drawn once into a map of palette entries, and a frame only turns the palette. Five dithered scenes (Lake,
+// Rain, Snow, Night, Falls) where one part moves: the water ripples, rain falls, snow drifts
+// down, stars twinkle, a waterfall pours into a pool. A new frame every few seconds, redrawing only the part that moves. It plays for a few
 // minutes after you open it or tap, then rests (so the Sticky can sleep); while asleep the scene
 // still changes every 10 minutes (the sun and moon follow the real time).
 // Hold button 3: how often a full refresh clears ghosting (every 100 or 300 frames, or never).
@@ -27,14 +27,14 @@ public:
     void restoreState(int s) override {
         scene_ = s & 15; speed_ = s >> 4 & 3; fullEvery_ = s >> 6 & 3; frame_ = s >> 8;
         if (fullEvery_ > 2) fullEvery_ = 0;
-        if (scene_ > 3) scene_ = 0;
+        if (scene_ > 4) scene_ = 0;
         if (speed_ > 2) speed_ = 0;
     }
 
 private:
     void start(Context& ctx);
     void step(Context& ctx);
-    int scene_ = 0;        // 0 Lake, 1 Rain, 2 Snow, 3 Night
+    int scene_ = 0;        // 0 Lake, 1 Rain, 2 Snow, 3 Night, 4 Falls
     int speed_ = 0;        // 0 fast, 1 every 1.5 s, 2 every 3 s
     int fullEvery_ = 0;    // 0: every 100 frames, 1: every 300, 2: never
     int frame_ = 0;        // advances every few seconds while playing, and on each timed wake

@@ -13,8 +13,8 @@ constexpr uint32_t kPlayMs = 180000;  // then rest
 const int kFullEvery[3] = {100, 300, 30000};  // partial frames before a full refresh ("never")
 const char* kFullNames[3] = {"full refresh every 100", "full refresh every 300", "no full refresh"};
 
-constexpr int kScenes = 4;
-const char* kNames[kScenes] = {"Lake", "Rain", "Snow", "Night"};
+constexpr int kScenes = 5;
+const char* kNames[kScenes] = {"Lake", "Rain", "Snow", "Night", "Falls"};
 
 // Ordered dithering on 2 x 2 blocks (single-pixel patterns streak on this panel): a 4 x 4 Bayer
 // matrix scaled up, so greys become even dot patterns.
@@ -51,6 +51,7 @@ float sinf_(float x) {  // no libm in the wasm build: a small sine
 const Rect kLakeWater(0, 520, 480, 170);
 const Rect kRainArea(0, 70, 480, 630);
 const Rect kNightSky(0, 60, 480, 400), kNightWater(0, 520, 480, 170);
+const Rect kFallsArea(100, 90, 280, 610);
 
 constexpr int kHorizon = 520;  // the water line
 
@@ -88,6 +89,10 @@ bool palOn(int scene, int k, int f) {
         case 3:
             if (k < 8) return (k + f) % 8 < 5;
             return wrap(k - 8 - f * 4, 32) < 14;
+        case 4:  // Falls: k 0..47 water falling 12 px a frame, 48..79 pool ripples, 80..95 mist
+            if (k < 48) return wrap(k - f * 12, 48) < 30;
+            if (k < 80) return wrap(k - 48 - f * 3, 32) < 4;
+            return (k - 80 + f * 3) % 16 < 4;
         default:
             return wrap(k - f * 5, 64) < 10;
     }
@@ -167,6 +172,62 @@ int nightGrey(int x, int y) {
     return y < 690 ? 20 : 0;
 }
 
+// Falls: a waterfall in a jungle gorge. Original scene: rock walls, a canopy, hanging vines,
+// big leaves in front; the water, the pool's ripples and the mist cycle.
+constexpr int kFallTop = 130, kPool = 540;
+float fallLeft(int y) { return 196 - (y - kFallTop) * 0.06f; }
+float fallRight(int y) { return 284 + (y - kFallTop) * 0.06f; }
+
+int fallsGrey(int x, int y) {
+    int g;
+    if (y < 150 + ridge((float)x, 60, 11) * 30) g = 215;  // light through the trees
+    else g = 120;                                          // the far jungle
+    // rock walls either side of the fall
+    float lw = 175 + ridge((float)y, 70, 12) * 30 - (y > 400 ? (y - 400) * 0.25f : 0);
+    float rw = 305 - ridge((float)y, 70, 13) * 30 + (y > 400 ? (y - 400) * 0.25f : 0);
+    if (y > kFallTop - 10 && y < kPool && (x < lw || x > rw)) {
+        g = 100;
+        float crack = smooth(x * 0.08f + y * 0.015f) + smooth(y * 0.05f - x * 0.01f);
+        if (crack > 0.9f) g = 45;
+        else if (crack < -0.8f) g = 150;
+    }
+    else if (y > kFallTop - 10 && y < kPool) g = 135;  // wet rock behind the spray
+    if (y >= kFallTop && y < kPool && x >= fallLeft(y) && x <= fallRight(y)) g = 110;  // the water
+    if (y >= kPool && y < 700) g = 85;                                                  // the pool
+    // the canopy along the top, and moss on the rim
+    if (y < 70 + ridge((float)x, 45, 14) * 40) g = 20;
+    // vines hanging from the canopy, with leaves
+    static const int vx[5] = {40, 95, 150, 345, 430};
+    static const int vend[5] = {420, 300, 220, 260, 480};
+    for (int k = 0; k < 5; k++) {
+        if (y > vend[k]) continue;
+        float cx = vx[k] + sinf_(y * 0.02f + k) * 10;
+        if (x > cx - 1.5f && x < cx + 1.5f) g = 0;
+        int seg = y % 28;
+        float side = (y / 28) % 2 ? 1.0f : -1.0f;
+        float lx = cx + side * (seg * 0.5f + 3), ly = (float)(y - seg + 10);
+        float ex = (x - lx) / 7.0f, ey = (y - ly) / 4.0f;
+        if (ex * ex + ey * ey < 1) g = 0;
+    }
+    // big leaves in front: fans from the bottom corners
+    for (int side = 0; side < 2; side++) {
+        float ox = side ? 500.0f : -20.0f, oy = side ? 640.0f : 700.0f;
+        for (int k = 0; k < 6; k++) {
+            float a = side ? 3.3f + k * 0.27f : -0.15f - k * 0.27f;  // fanning up and inwards
+            float ca = sinf_(a + 1.5707963f), sa = sinf_(a);
+            float len = 150 + hash(k * 7 + side) * 70;
+            float dx = x - ox, dy = y - oy;
+            float along = dx * ca + dy * sa, across = -dx * sa + dy * ca;
+            if (along > 0 && along < len) {
+                float wdt = 26 * sinf_(along / len * 3.14159265f);
+                if (across > -wdt && across < wdt) g = (across > -1.5f && across < 1.5f) ? 200 : 0;  // a midrib
+            }
+        }
+    }
+    if (y >= 690) g = 15;
+    return g;
+}
+
 // One pixel of the map: the still picture, dithered, or a palette entry where something cycles.
 uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
     switch (scene) {
@@ -226,6 +287,21 @@ uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
             }
             return bg ? 1 : 0;
         }
+        case 4: {  // Falls
+            int g = fallsGrey(x, y);
+            bool bg = !ink(x, y, g);
+            if (g == 110 && y >= kFallTop && y < kPool) {  // falling water: each column its own phase
+                int col = x / 3;
+                return cyc(wrap(y + (int)((hash(col * 13) + 1) * 200), 48), bg);
+            }
+            if (g == 85) {  // the pool: rings from where the water lands, mist just above it
+                float dx = (x - 240) / 3.0f, dy = (float)(y - kPool);
+                float d = __builtin_sqrtf(dx * dx + dy * dy);
+                if (y < kPool + 40 && d < 34 && hash(x * 31 + y * 17) > 0.2f) return cyc(80 + wrap(x * 7 + y * 3, 16), bg);
+                if (sinf_(x * 0.05f + y * 0.11f) > -0.5f) return cyc(48 + wrap((int)d, 32), bg);
+            }
+            return bg ? 1 : 0;
+        }
         default: {  // Lake
             int g = lakeGrey(x, y, slow, t);
             bool bg = !ink(x, y, g);
@@ -276,7 +352,7 @@ void DriftApp::draw(Canvas& c, Context& ctx) {
         st.add(playing_ ? "Drifting " : "Resting, tap to play. ").add(kSpeedNames[speed_]).add(", ").add(kFullNames[fullEvery_]).add(".");
         c.text(F15_4, 24, 780, st.c_str(), kInk);
         for (int k = 0; k < kScenes; k++) {
-            float cx = kScreenW - 106 + k * 22.0f;
+            float cx = kScreenW - 128 + k * 22.0f;
             if (k == scene_) c.disc(cx, 750, 6, kInk);
             else c.ring(cx, 750, 5, 2, kInk);
         }
@@ -293,7 +369,8 @@ void DriftApp::step(Context& ctx) {
     switch (scene_) {
         case 0: ctx.invalidate(kLakeWater, "drift frame"); break;
         case 1: case 2: ctx.invalidate(kRainArea, "drift frame"); break;
-        default: ctx.invalidate(kNightSky, "drift frame"); ctx.invalidate(kNightWater, "drift frame"); break;
+        case 3: ctx.invalidate(kNightSky, "drift frame"); ctx.invalidate(kNightWater, "drift frame"); break;
+        default: ctx.invalidate(kFallsArea, "drift frame"); break;
     }
 }
 
