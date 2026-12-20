@@ -95,9 +95,9 @@ any grey refresh the next refresh must be a full one. The UI is therefore black 
 dot patterns); real grey only for a full-screen photo or an idle screen. Touch: GT911, coordinates already in 480×800 portrait.
 Buttons: all three work, click and hold.
 
-- [ ] Build and flash Seeed's display example; identify display controller, touch controller,
+- [x] Build and flash Seeed's display example; identify display controller, touch controller,
       button GPIOs and flash size.
-- [ ] Measure full and partial refresh times; log touch and buttons.
+- [x] Measure full and partial refresh times; log touch and buttons.
 
 Done when: a test pattern draws, a 112×34 px rectangle updates with a partial refresh, every touch
 and button press is logged.
@@ -144,8 +144,8 @@ simulator and on the Sticky.
 - [x] To-do: three lists; tap an item (or button 1 for the next open one) to tick it.
 - [x] Calendar: Today (with NEXT), Week, Month, Upcoming, from sample events around the real date.
 - [x] Weather: Now, Hourly, 5 days from a sample forecast; Indoor from the Sticky's SHT40 sensor.
-- [ ] Data from files on flash (LittleFS) instead of built-in samples: comes with phase 4, where the
-      Sticky's web page writes them; ticks are kept in memory until then.
+- [x] Data from files on flash (LittleFS) instead of built-in samples: notes, lists, photos and
+      books are written by the Sticky's web pages (4.3) and kept on flash or the memory card.
 
 Done when: all six apps match the canvas designs on the device, with sample data.
 
@@ -213,6 +213,31 @@ allows, and nobody needs the hints twice.
       Bridges by tapping two islands. The simulator links wasi-libc for them (build-web.sh).
       Boards are kept while the Sticky runs (not through deep sleep yet).
 - [x] Dock fits 8 apps (cells shrink from 110 to 87 px above 6 apps).
+- [x] Manga: `tools/hw-test/rlx_manga.py` (run with `setup-mac.sh manga <file>`) cuts a comic into
+      panels and stacks them per screen as an `.rlx` file (1-bit, 480×740, with title, author and
+      cover); the Reader shows them full screen.
+
+### Phase 6b – Wall, Drift and the setup app
+- [x] Wall: home screen of widgets on a 4×8 grid, up to 6 walls with up to 16 widgets each.
+      Twelve kinds (Clock, Weather, Calendar, To-do, Reader, Notes, Photos, Games, Drift, Day,
+      Battery, Indoor), any size from 1×1; a tap opens the app, or the chosen item in it.
+- [x] Wall styles over your own arrangement: Boxes, Bento, Newspaper, Terminal, Poster, Planner,
+      Timeline, Dials. Full-screen walls hide the header and the status pill.
+- [x] Per-widget choices: which photo, game, book (kept by file name) or Drift scene; Clock looks
+      (Digital, Analog, In words, Date first); Weather looks (Now, Next hours, Big icon, In words);
+      Drift speed (fast, 1.5 s, 3 s). A narrow clock stacks hours over minutes.
+- [x] The book being read is kept in /books/.reading, so the Reader widget survives deep sleep.
+- [x] Drift: colour cycling on the 1-bit panel. Each scene (Lake, Rain, Snow, Night, Falls) is
+      worked out once into a 1-byte-per-pixel map; a frame only turns the palette. Speeds by
+      button 1, full refresh every 100/300/never (hold button 3); wakes on the round ten minutes
+      while asleep. The Drift widget uses the same scenes, scaled and cut to the widget, and wakes
+      the Sticky from light sleep for each frame.
+- [x] Setup app at relaxos.local (`src/hal/sticky/app_page.html`, embedded as `app_page.h`): Home,
+      Wall (drag and resize grid, styles, presets, per-widget choices), Library (covers, progress),
+      Lists, Settings; JSON API under /api. The old /settings, /content and /wall pages remain.
+- [ ] Confirm on the Sticky: Reader widget after deep sleep, Drift widget motion and speeds,
+      clock and weather looks.
+- [ ] Drift: endless animation with light sleep between frames (GitHub issue #8).
 
 ### Phase 7 – Habit engine and sensor features
 
@@ -328,7 +353,8 @@ are undone less than 1 time in 10, and gestures, alerts and the forecast work fo
 false alarm a day.
 
 ### Later
-Landscape layouts, runtime apps, OTA updates.
+Landscape layouts, runtime apps, OTA updates, manga conversion from the phone (in the setup app
+instead of on the Mac), boot-loop safe mode.
 
 ## Decisions taken
 
