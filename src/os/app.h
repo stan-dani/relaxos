@@ -57,6 +57,9 @@ public:
     // 0: the system's limits (20 partials, or about 6 screens' worth). Drift allows more to try
     // how far the panel holds up.
     virtual int partialsBeforeFull() const { return 0; }
+    // Awake but idle, the Sticky light-sleeps until the next minute; an app that animates (the
+    // Wall's Drift widgets) says how soon it wants onIdle again, in ms (-1: no need).
+    virtual int idleIn(uint32_t nowMs) const { (void)nowMs; return -1; }
     // While the device sleeps: seconds until this screen needs redrawing (-1: never, it does not
     // change on its own). The Clock asks for the next minute, Weather and Calendar for the next hour.
     virtual int wakeIn(const Time& t) const { (void)t; return -1; }

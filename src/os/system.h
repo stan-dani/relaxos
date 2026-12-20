@@ -32,6 +32,8 @@ public:
     bool noticeShown() const { return notice_ != nullptr; }
     // Nothing waiting: no refresh due, no touch or held button, no dock or voice timer running.
     // The platform may then sleep until the next minute, a button or a touch.
+    // How soon the app wants to run again while the Sticky light-sleeps (ms, -1: next minute is fine).
+    int idleIn() const { return appCount_ ? apps_[current_]->idleIn(now_ms_) : -1; }
     bool idle() const {
         return !refresh_.pending() && !input_.active() && !dockOpen_ && voice_ == Voice::Idle &&
                !(appCount_ && apps_[current_]->busy());

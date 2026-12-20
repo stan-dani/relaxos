@@ -17,6 +17,7 @@ public:
     void onMinute(Context& ctx) override;
     void onIdle(Context& ctx) override;           // moves the Drift widgets
     int partialsBeforeFull() const override;
+    int idleIn(uint32_t nowMs) const override;
     // A large clock on the wall shows the time: the pill shows the battery then.
     bool pillShowsTime() const override;
     bool showsPill() const override { return !wall().full; }

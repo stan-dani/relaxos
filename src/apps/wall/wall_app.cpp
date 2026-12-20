@@ -813,6 +813,12 @@ void WallApp::onIdle(Context& ctx) {
         }
 }
 
+int WallApp::idleIn(uint32_t nowMs) const {
+    if (!hasDrift()) return -1;
+    uint32_t since = nowMs - lastDrift_;
+    return since >= 1500 ? 0 : (int)(1500 - since);
+}
+
 int WallApp::partialsBeforeFull() const { return hasDrift() ? 200 : 0; }
 
 void WallApp::onMinute(Context& ctx) {

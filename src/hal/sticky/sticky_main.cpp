@@ -293,6 +293,8 @@ void lightSleep() {
     Time t = now();
     uint32_t sleepMs = (uint32_t)(60 - t.second) * 1000 + 200;  // just past the next minute
     if (sleepMs > 61000) sleepMs = 61000;
+    int app = gSystem.idleIn();  // an animation on screen (the Wall's Drift widgets): back sooner
+    if (app >= 0 && (uint32_t)app + 1 < sleepMs) sleepMs = (uint32_t)app + 1;
     gLog.flush();
     for (int pin : kButtonPins) {
         detachInterrupt(digitalPinToInterrupt(pin));
