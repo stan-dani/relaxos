@@ -595,12 +595,14 @@ void setup() {
         gSystem.restore(snap);
         gLog.println(gTimerWake ? "[relaxos] timer wake: redraw, then sleep again" : "[relaxos] woke from deep sleep");
     }
+    // The books first: a timer wake redraws the wall, and a Reader widget needs the shelf (without
+    // it the widget fell back to the sample book).
+    reader::begin(mountCard());  // the Reader's books: on the memory card if there is one, else on flash
     if (gTimerWake) { timerWake(); return; }  // (does not return: back to deep sleep)
     gSavedMagic = 0;
     gWakeCount = 0;
     if (battery >= 0) gSystem.setBattery(battery / 100.0f);
     net::begin(gSystem, gLog);
-    reader::begin(mountCard());  // the Reader's books: on the memory card if there is one, else on flash
     gSystem.setTime(now());
     {
         char ev[32];

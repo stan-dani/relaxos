@@ -185,6 +185,7 @@ void wallsJson(String& out, bool withKinds) {
             JsonObject x = wa.add<JsonObject>();
             x["kind"] = widgetInfo(w.kind).id;
             x["col"] = w.col; x["row"] = w.row; x["w"] = w.w; x["h"] = w.h; x["opt"] = w.opt;
+            if (w.pick[0]) x["pick"] = w.pick;
         }
     }
     if (withKinds) {
@@ -208,8 +209,12 @@ void wallsJson(String& out, bool withKinds) {
         for (int i = 0; i < store().photoCount; i++) ph.add(store().photos[i].name);
         JsonArray gm = ch["games"].to<JsonArray>();
         for (int i = 0; i < appItemCount("Games"); i++) gm.add(appItemName("Games", i));
-        JsonArray bk = ch["reader"].to<JsonArray>();
-        for (int i = 0; i < library().count() && i < 40; i++) bk.add(library().title(i));
+        JsonArray bk = ch["reader"].to<JsonArray>(), keys = ch["readerKeys"].to<JsonArray>();
+        for (int i = 0; i < library().count() && i < 40; i++) { bk.add(library().title(i)); keys.add(library().key(i)); }
+        JsonArray ck = ch["clock"].to<JsonArray>();
+        for (const char* n : {"Analog", "In words", "Date first"}) ck.add(n);
+        JsonArray wx = ch["weather"].to<JsonArray>();
+        for (const char* n : {"Next hours", "Big icon", "In words"}) wx.add(n);
         JsonArray dr = ch["drift"].to<JsonArray>();
         static const char* scenes[] = {"Lake", "Rain", "Snow", "Night", "Falls"};
         for (const char* n : scenes) dr.add(n);
@@ -235,6 +240,9 @@ bool setWalls(JsonObjectConst o) {
             g.kind = kind;
             g.col = (uint8_t)(x["col"] | 0); g.row = (uint8_t)(x["row"] | 0);
             g.w = (uint8_t)(x["w"] | 1); g.h = (uint8_t)(x["h"] | 1); g.opt = (uint8_t)(x["opt"] | 0);
+            copyText(g.pick, sizeof g.pick, x["pick"] | "");
+            if (g.kind == WidgetKind::Reader && g.opt > 0 && !g.pick[0] && g.opt - 1 < library().count())
+                copyText(g.pick, sizeof g.pick, library().key(g.opt - 1));  // older walls: by position
             if (g.col >= kWallCols || g.row >= kWallRows) continue;
             fitWidget(g);
             w.count++;

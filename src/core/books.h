@@ -25,6 +25,18 @@ class Library {
 public:
     virtual int count() = 0;
     virtual const char* title(int book) = 0;
+    // What names a book for good (its file); the widgets keep this, not the shelf position.
+    virtual const char* key(int book) { return title(book); }
+    int find(const char* k) {
+        if (!k || !k[0]) return -1;
+        for (int i = 0; i < count(); i++) {
+            const char* a = key(i);
+            int j = 0;
+            while (a[j] && a[j] == k[j]) j++;
+            if (!a[j] && !k[j]) return i;
+        }
+        return -1;
+    }
     virtual int sections(int book) = 0;
     // Lays out `section` of `book` if it is not already; returns its page count (0: empty or failed).
     virtual int pages(int book, int section) = 0;

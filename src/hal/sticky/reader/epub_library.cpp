@@ -173,6 +173,7 @@ public:
 
     int count() override { return count_; }
     const char* title(int book) override { return book >= 0 && book < count_ ? titles_[book].c_str() : ""; }
+    const char* key(int book) override { return book >= 0 && book < count_ ? names_[book].c_str() : ""; }
     int sections(int book) override {
         if (!open(book)) return 0;
         return manga_[book] ? mangaPages_ : epub_->get_spine_items_count();

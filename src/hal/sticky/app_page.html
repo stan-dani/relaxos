@@ -152,7 +152,7 @@ nav.tabs a[aria-current=page]{font-weight:700}nav.tabs a[aria-current=page] span
   <div id="grid" class="grid"></div>
   <div id="selPanel" class="hidden" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
    <div style="display:flex;justify-content:space-between;align-items:center"><b id="selName" style="font-size:17px"></b><button class="btn light" style="min-height:36px" onclick="removeWidget()">Remove</button></div>
-   <div id="pickWrap" class="hidden"><label class="cap" for="pick" style="display:block;margin:12px 0 8px">Shows</label><select class="field" id="pick" onchange="W().widgets[sel].opt=+this.value;dirtyWall();renderGrid()"></select></div>
+   <div id="pickWrap" class="hidden"><label class="cap" for="pick" id="pickCap" style="display:block;margin:12px 0 8px">Shows</label><select class="field" id="pick" onchange="setPick(+this.value)"></select></div>
    <div class="cap" style="margin:12px 0 8px">Size</div><div class="sizes" id="sizes"></div>
   </div>
   <div class="cap" style="margin:16px 0 8px">Add a widget</div><div class="addgrid" id="addList"></div>
@@ -279,9 +279,12 @@ const PRESETS=[
 const SIZES=[[1,1],[2,1],[2,2],[4,1],[4,2],[2,4],[4,4]];
 const kindLabel=k=>(walls.kinds.find(x=>x.id==k)||{label:k}).label;
 // Picture widgets: what they can show (opt 0 = automatic, n = choice n - 1).
-const AUTO={photos:'A different photo every hour',games:'Sudoku',reader:'The book you are reading',drift:'Lake'};
+const AUTO={photos:'A different photo every hour',games:'Sudoku',reader:'The book you are reading',drift:'Lake',clock:'Digital',weather:'Now'};
 const choicesOf=k=>(walls.choices||{})[k];
-const choiceName=x=>{const c=choicesOf(x.kind);return c&&x.opt>0&&c[x.opt-1]?c[x.opt-1]:''};
+// The Reader keeps the chosen book by its file, so it stays the same book when the shelf changes.
+function setPick(v){const x=W().widgets[sel];x.opt=v;if(x.kind=='reader'){const k=(walls.choices||{}).readerKeys||[];x.pick=v>0&&k[v-1]?k[v-1]:''}dirtyWall();renderGrid()}
+function optOf(x){if(x.kind=='reader'&&x.pick){const k=(walls.choices||{}).readerKeys||[];const i=k.indexOf(x.pick);if(i>=0)return i+1}return x.opt||0}
+const choiceName=x=>{const c=choicesOf(x.kind),o=optOf(x);return c&&o>0&&c[o-1]?c[o-1]:''};
 async function loadWalls(force){if(walls&&!force&&wDirty)return renderWalls();try{walls=await api('/api/walls');wcur=Math.min(walls.current||0,walls.walls.length-1);wDirty=false;sel=-1;renderWalls()}catch(e){toast('Could not load the walls.')}}
 function renderWalls(){
  const st=s=>(walls.styles.find(x=>x.id==(s||'boxes'))||walls.styles[0]).label;
@@ -307,7 +310,7 @@ function renderGrid(){
  const x=W().widgets[sel];
  $('selPanel').classList.toggle('hidden',!x);
  $('pickWrap').classList.toggle('hidden',!x||!choicesOf(x.kind));
- if(x&&choicesOf(x.kind)){const c=choicesOf(x.kind);$('pick').innerHTML=`<option value="0">${esc(AUTO[x.kind]||'Automatic')}</option>`+c.map((n,i)=>`<option value="${i+1}"${x.opt==i+1?' selected':''}>${esc(n)}</option>`).join('');if(!x.opt)$('pick').value='0'}
+ if(x&&choicesOf(x.kind)){const c=choicesOf(x.kind),o=optOf(x);$('pickCap').textContent=x.kind=='clock'||x.kind=='weather'?'Look':'Shows';$('pick').innerHTML=`<option value="0">${esc(AUTO[x.kind]||'Automatic')}</option>`+c.map((n,i)=>`<option value="${i+1}"${o==i+1?' selected':''}>${esc(n)}</option>`).join('');if(!o)$('pick').value='0'}
  if(x){$('selName').textContent=kindLabel(x.kind);$('sizes').innerHTML=SIZES.map(([a,b])=>`<button aria-pressed="${x.w==a&&x.h==b}" onclick="setSize(${a},${b})">${a}×${b}</button>`).join('')}
 }
 function overlaps(i,c,r,w,h){return W().widgets.some((o,j)=>j!=i&&c<o.col+o.w&&o.col<c+w&&r<o.row+o.h&&o.row<r+h)}

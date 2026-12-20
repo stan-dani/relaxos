@@ -15,6 +15,8 @@ public:
     bool onEvent(Context& ctx, const InputEvent& e) override;
     void draw(Canvas& c, Context& ctx) override;
     void onMinute(Context& ctx) override;
+    void onIdle(Context& ctx) override;           // moves the Drift widgets
+    int partialsBeforeFull() const override;
     // A large clock on the wall shows the time: the pill shows the battery then.
     bool pillShowsTime() const override;
     bool showsPill() const override { return !wall().full; }
@@ -26,7 +28,9 @@ public:
 
 private:
     const WallRec& wall() const;
-    int updates() const;  // the most frequent: 0 never, 1 minute, 2 hour
+    int updates() const;
+    bool hasDrift() const;
+    uint32_t lastDrift_ = 0;  // the most frequent: 0 never, 1 minute, 2 hour
     void move(Context& ctx, int delta);
 };
 

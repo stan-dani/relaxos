@@ -32,7 +32,11 @@ struct Widget {
     uint8_t col = 0, row = 0, w = 4, h = 2;
     // Which picture: Photos, Games, Reader, Drift: 0 = automatic (Photos changes every hour, the
     // Reader shows the book being read), n = item n - 1 (a photo, a game, a book, a Drift scene).
+    // Clock and Weather: their look (0 = the plain one; see the setup app).
     uint8_t opt = 0;
+    // Reader: the chosen book's file ("Moby_Dick.epub"); kept by name, as the shelf's order changes
+    // when books are added or their real titles are read.
+    char pick[32] = {0};
 };
 
 // How a wall looks. You arrange the widgets; the style changes how every one of them is drawn.

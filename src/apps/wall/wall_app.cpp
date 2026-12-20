@@ -165,7 +165,9 @@ int currentPhoto(const Time& t) {
     return n > 0 ? (dayOfYear(t) * 24 + t.hour) % n : -1;  // changes every hour
 }
 
-void describe(WidgetKind k, int opt, Context& ctx, Content& d) {
+void describe(const Widget& w, Context& ctx, Content& d) {
+    WidgetKind k = w.kind;
+    int opt = w.opt;
     const Time& t = ctx.time();
     d.app = widgetInfo(k).app;
     switch (k) {
@@ -220,7 +222,8 @@ void describe(WidgetKind k, int opt, Context& ctx, Content& d) {
             Library& lib = library();
             d.label.add("READING");
             if (lib.count() == 0) { d.big.add("No books"); addLine(d, "Add some in the setup app"); break; }
-            int b = opt > 0 && opt - 1 < lib.count() ? opt - 1 : currentBook();  // chosen, or the one being read
+            int b = lib.find(w.pick);  // the chosen book, by its file
+            if (b < 0) b = opt > 0 && opt - 1 < lib.count() && !w.pick[0] ? opt - 1 : currentBook();  // or the one being read
             if (b < 0 || b >= lib.count()) b = 0;
             d.item = b;
             if (opt > 0 && b != currentBook()) { d.label.len = 0; d.label.buf[0] = 0; d.label.add("BOOK"); }
@@ -359,7 +362,10 @@ void ring(Canvas& c, int cx, int cy, int r, float frac, int width) {
 }
 
 // A small Drift scene for the widget, on black: 0 Lake, 1 Rain, 2 Snow, 3 Night, 4 Falls.
+int gDriftFrame = 0;  // moves the Drift widgets on, like the Drift app (WallApp::onIdle)
+
 void driftScene(Canvas& c, const Rect& r, int scene) {
+    const int f = gDriftFrame;
     c.fillRoundRect((float)r.x, (float)r.y, (float)r.w, (float)r.h, 6, kInk);
     Rect cl = r.intersect(c.clip());
     int horizon = r.y + r.h * 58 / 100;
@@ -370,19 +376,32 @@ void driftScene(Canvas& c, const Rect& r, int scene) {
             bool dots = ((x >> 1) + (y >> 1)) % 2 == 0;
             switch (scene) {
                 case 1:  // rain: slanted streaks over a grey sky
-                    if (((x + (y - r.y) / 3) % 9) < 2 && ((y - r.y) / 6 + (x / 9)) % 4 < 2) c.plot(x, y, kPaper);
+                {
+                    int yy = y - r.y - f * 7, xx = x - r.x + 1000 - f * 2;  // falling, a little slanted
+                    if (yy < 0) yy += 7 * 1200;
+                    if (((xx + yy / 3) % 9) < 2 && (yy / 6 + (xx / 9)) % 4 < 2) c.plot(x, y, kPaper);
+                }
                     break;
                 case 2:  // snow: white field, flakes
                     if (y > ridge + 6) c.plot(x, y, kPaper);
-                    else if (((unsigned)(x / 3 * 73856093) ^ (unsigned)(y / 3 * 19349663)) % 23 == 0 && x % 3 == 0 && y % 3 == 0) c.fillRect(Rect(x, y, 2, 2), kPaper);
+                    else {
+                        int yy = y - r.y - f * 3 + 3000;  // flakes drift down slowly, swaying
+                        int xx = x - r.x + 300 + ((yy / 24) % 2 ? (f % 4 < 2 ? 1 : 0) : 0) * 3;
+                        if (((unsigned)(xx / 3 * 73856093) ^ (unsigned)(yy / 3 * 19349663)) % 23 == 0 && xx % 3 == 0 && yy % 3 == 0)
+                            c.fillRect(Rect(x, y, 2, 2), kPaper);
+                    }
                     break;
                 case 3:  // night: stars, a dark ridge
-                    if (y < ridge && x % 3 == 0 && y % 3 == 0 && ((unsigned)(x * 73856093) ^ (unsigned)(y * 19349663)) % 37 == 0) c.fillRect(Rect(x, y, 2, 2), kPaper);
+                    if (y < ridge && x % 3 == 0 && y % 3 == 0) {
+                        unsigned h = (unsigned)(x * 73856093) ^ (unsigned)(y * 19349663);
+                        if (h % 37 == 0 && (h / 37 + f) % 5 != 0) c.fillRect(Rect(x, y, 2, 2), kPaper);  // some twinkle
+                    }
                     break;
                 case 4: {  // falls: a white band down the middle, spray at the bottom
                     int mid = r.x + r.w / 2, half = r.w / 7 + (y - r.y) / 12;
-                    if (x > mid - half && x < mid + half && ((y >> 1) + (x >> 2)) % 3) c.plot(x, y, kPaper);
-                    else if (y > r.bottom() - r.h / 5 && dots) c.plot(x, y, kPaper);
+                    int yy = y - f * 4 + 3000;  // the water runs down
+                    if (x > mid - half && x < mid + half && ((yy >> 1) + (x >> 2)) % 3) c.plot(x, y, kPaper);
+                    else if (y > r.bottom() - r.h / 5 && (((x >> 1) + (y >> 1) + f) % 2 == 0)) c.plot(x, y, kPaper);  // spray
                     break;
                 }
                 default:  // lake: dotted hills down to the water
@@ -395,17 +414,155 @@ void driftScene(Canvas& c, const Rect& r, int scene) {
     if (scene == 0 || scene == 3)
         for (int k = 0; k < 3; k++) {
             int y = horizon + (k + 1) * (r.bottom() - horizon) / 4;
-            int x0 = r.x + r.w * (8 + k * 13) / 100, x1 = x0 + r.w * (30 + k * 7) / 100;
+            int shift = ((f + k * 2) % 6 - 3) * r.w / 60;  // the ripples sway
+            int x0 = r.x + r.w * (8 + k * 13) / 100 + shift, x1 = x0 + r.w * (30 + k * 7) / 100;
             if (x1 > r.right() - 6) x1 = r.right() - 6;
             c.fillRect(Rect(x0, y, x1 - x0, 2), kPaper);
         }
+}
+
+// Big words that wrap: the largest text font of the style that fits all of `text` in the box.
+int wrappedBig(Canvas& c, const Rect& box, const char* text, bool draw = true) {
+    const Big* list = kSansBig;
+    int n = sizeof kSansBig / sizeof *kSansBig;
+    if (family() == Family::Serif) { list = kSerifBig; n = sizeof kSerifBig / sizeof *kSerifBig; }
+    if (family() == Family::Mono) { list = kMonoBig; n = sizeof kMonoBig / sizeof *kMonoBig; }
+    for (int i = 0; i < n; i++) {
+        if (list[i].digits) continue;
+        const Font& f = *list[i].f;
+        // Greedy wrap, counting lines.
+        int lines = 1, lineW = 0, space = Canvas::measure(f, " ");
+        bool ok = true;
+        const char* q = text;
+        while (*q && ok) {
+            const char* e = q;
+            while (*e && *e != ' ') e++;
+            char word[40];
+            int len = (int)(e - q) < 39 ? (int)(e - q) : 39;
+            for (int k = 0; k < len; k++) word[k] = q[k];
+            word[len] = 0;
+            int ww = Canvas::measure(f, word);
+            if (ww > box.w) ok = false;
+            else if (lineW && lineW + space + ww > box.w) { lines++; lineW = ww; }
+            else lineW += (lineW ? space : 0) + ww;
+            q = *e ? e + 1 : e;
+        }
+        int lh = f.lineHeight;
+        if (ok && lines * lh <= box.h) {
+            if (draw) c.textWrapped(f, box.x, box.y + f.ascent + (box.h - lines * lh) / 2, box.w, lh, text, gCol, lines);
+            return lines;
+        }
+    }
+    if (draw) c.textWrapped(*list[n - 1].f, box.x, box.y + list[n - 1].f->ascent, box.w, list[n - 1].f->lineHeight, text, gCol, 3);
+    return 0;
+}
+
+// "twenty to three", to the nearest five minutes.
+void timeInWords(const Time& t, TextBuf<64>& out) {
+    static const char* hours[12] = {"twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"};
+    static const char* mins[6] = {"", "five", "ten", "quarter", "twenty", "twenty-five"};
+    int m = (t.minute + 2) / 5 * 5, h = t.hour;
+    if (m == 60) { m = 0; h++; }
+    if (m > 30) h++;
+    const char* hw = hours[h % 12];
+    if (m == 0) out.add(hw).add(" o'clock");
+    else if (m == 30) out.add("half past ").add(hw);
+    else if (m < 30) out.add(mins[m / 5]).add(" past ").add(hw);
+    else out.add(mins[(60 - m) / 5]).add(" to ").add(hw);
+}
+
+void clockAnalog(Canvas& c, const Rect& in, const Time& t) {
+    bool wide = in.w > in.h * 16 / 10;
+    int size = wide ? in.h : (in.w < in.h ? in.w : in.h);
+    float r = size / 2.0f - 2, cx = in.x + (wide ? r + 2 : in.w / 2.0f), cy = in.y + in.h / 2.0f;
+    c.ring(cx, cy, r, r > 60 ? 4.0f : 3.0f, gCol);
+    for (int k = 0; k < 12; k++) {
+        float a = k * 30 * 3.14159265f / 180, ca = __builtin_cosf(a), sa = __builtin_sinf(a);
+        float in0 = k % 3 ? 0.86f : 0.78f;
+        c.line(cx + ca * r * in0, cy + sa * r * in0, cx + ca * r * 0.94f, cy + sa * r * 0.94f, k % 3 ? 2.0f : 4.0f, gCol);
+    }
+    float mA = (t.minute * 6 - 90) * 3.14159265f / 180, hA = ((t.hour % 12) * 30 + t.minute * 0.5f - 90) * 3.14159265f / 180;
+    c.line(cx, cy, cx + __builtin_cosf(hA) * r * 0.5f, cy + __builtin_sinf(hA) * r * 0.5f, r > 60 ? 7.0f : 4.0f, gCol);
+    c.line(cx, cy, cx + __builtin_cosf(mA) * r * 0.8f, cy + __builtin_sinf(mA) * r * 0.8f, r > 60 ? 4.0f : 3.0f, gCol);
+    c.disc(cx, cy, r > 60 ? 6.0f : 4.0f, gCol);
+    if (wide) {  // the date beside the face
+        Rect side(in.x + size + 16, in.y, in.w - size - 16, in.h);
+        TextBuf<48> d; d.add(dayName(t.weekday)).add(" ").num(t.day).add(" ").add(monthName(t.month));
+        wrappedBig(c, side, d.c_str());
+    }
+}
+
+void clockDate(Canvas& c, const Rect& in, const Time& t) {
+    TextBuf<8> day; day.num(t.day);
+    TextBuf<40> name; name.add(dayName(t.weekday)).add(", ").add(monthName(t.month));
+    TextBuf<8> tm; hhmm(tm, t.hour, t.minute);
+    const Font& body = bodyFont();
+    int lineH = body.lineHeight + 4;
+    bool two = in.h > 3 * lineH + 30;
+    const Font& f = bigFont(day.c_str(), in.w / 2, in.h - (two ? 2 * lineH : lineH) - 6);
+    int cap = f.ascent * 3 / 4;
+    int dw = c.text(f, in.x, in.y + cap, day.c_str(), gCol, trackOf(f));
+    char buf[64];
+    if (two) {
+        c.text(body, in.x, in.y + cap + lineH + 4, fit(body, name.c_str(), in.w, buf, sizeof buf), gCol);
+        c.text(body, in.x, in.y + cap + 2 * lineH + 4, tm.c_str(), gCol);
+    } else {  // beside the number
+        int x = in.x + dw + 10;
+        c.text(body, x, in.y + cap / 2, fit(body, name.c_str(), in.right() - x, buf, sizeof buf), gCol);
+        c.text(body, x, in.y + cap, tm.c_str(), gCol);
+    }
+}
+
+void weatherHours(Canvas& c, const Rect& in, const Forecast& f) {
+    int n = in.w / 54;
+    if (n > 8) n = 8;
+    if (n < 1) n = 1;
+    int colW = in.w / n;
+    const Font& small = family() == Family::Mono ? M15_R : F15_6;
+    float glyph = (float)(in.h - 2 * small.lineHeight - 8);
+    if (glyph > colW - 10) glyph = (float)(colW - 10);
+    if (glyph < 14) glyph = 14;
+    for (int k = 0; k < n; k++) {
+        int cx = in.x + k * colW + colW / 2;
+        TextBuf<8> h; two(h, f.hours[k].hour);
+        textCentre(c, small, cx, in.y + small.ascent, h.c_str(), gCol);
+        skyGlyph(c, weatherSky(f.hours[k].code), cx - glyph / 2, (float)(in.y + small.lineHeight + 4), glyph);
+        TextBuf<8> tp; tp.num(f.hours[k].temperature).add("°");
+        textCentre(c, small, cx, in.y + small.lineHeight + 8 + (int)glyph + small.ascent, tp.c_str(), gCol);
+    }
+}
+
+void weatherIcon(Canvas& c, const Rect& in, const Forecast& f) {
+    TextBuf<8> tp; tp.num(roundTemp(f.temperature)).add("°");
+    bool wide = in.w > in.h * 13 / 10;
+    float g = (float)(wide ? in.h : in.h * 6 / 10);
+    if (g > in.w * 0.6f) g = in.w * 0.6f;
+    if (wide) {
+        skyGlyph(c, weatherSky(f.code), (float)in.x, (float)in.y + (in.h - g) / 2, g);
+        Rect rest(in.x + (int)g + 12, in.y, in.w - (int)g - 12, in.h);
+        const Font& ft = bigFont(tp.c_str(), rest.w, rest.h * 6 / 10);
+        c.text(ft, rest.x, in.y + in.h / 2 + ft.ascent * 3 / 8, tp.c_str(), gCol, trackOf(ft));
+    } else {
+        skyGlyph(c, weatherSky(f.code), in.x + (in.w - g) / 2, (float)in.y, g);
+        const Font& ft = bigFont(tp.c_str(), in.w, in.h - (int)g - 8);
+        textCentre(c, ft, in.x + in.w / 2, in.bottom() - 2, tp.c_str(), gCol);
+    }
+}
+
+void weatherWords(Canvas& c, const Rect& in, const Forecast& f) {
+    TextBuf<160> s;
+    s.add(weatherCondition(f.code)).add(", ").num(roundTemp(f.temperature)).add("°.");
+    TextBuf<32> ch;
+    if (skyChange(f, ch)) { char* q = (char*)ch.c_str(); if (*q >= 'a' && *q <= 'z') *q -= 32; s.add(" ").add(ch.c_str()).add("."); }
+    s.add(" High ").num(f.high).add("°.");
+    wrappedBig(c, in, s.c_str());
 }
 
 void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
     Rect r = wallCell(w.col, w.row, w.w, w.h, gFull);
     gCol = kInk;
     Content d;
-    describe(w.kind, w.opt, ctx, d);
+    describe(w, ctx, d);
     // Photos and Drift fill the whole widget, edge to edge, at any size (a frame around in Boxes and Bento).
     if ((d.photo || d.scene) && (w.kind == WidgetKind::Photos || w.kind == WidgetKind::Drift)) {
         if (d.scene) driftScene(c, r, d.item);
@@ -422,6 +579,47 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
     }
     Rect in = frame(c, r, w.kind);
     bool line = r.h < 90 && r.w > 200;  // a one-row strip
+    // A narrow clock (one column): hours over minutes, so the time is never cut ("11:…").
+    if (!line && w.kind == WidgetKind::Clock && w.opt == 0 && gStyle != WallStyle::Dials) {
+        const Font& one = bigFont(d.big.c_str(), in.w, in.h);
+        if (Canvas::measure(one, d.big.c_str(), trackOf(one)) > in.w || in.h > in.w * 13 / 10) {
+            const Time& t = ctx.time();
+            Rect body = in;
+            if (in.h >= 150) { int ch = drawCaption(c, in, d.label.c_str()); body = Rect(in.x, in.y + ch, in.w, in.h - ch); }
+            TextBuf<8> hh, mm; two(hh, t.hour); two(mm, t.minute);
+            int gap = 6, rowH = (body.h - gap) / 2;
+            const Font& f = bigFont("88", body.w, rowH - gap);
+            int cap = f.ascent * 3 / 4;
+            int top = body.y + (body.h - 2 * cap - gap * 2) / 2;
+            if (top < body.y) top = body.y;
+            c.text(f, body.x, top + cap, hh.c_str(), gCol, trackOf(f));
+            c.text(f, body.x, top + 2 * cap + gap * 2, mm.c_str(), gCol, trackOf(f));
+            hit(r, d.app);
+            return;
+        }
+    }
+    // The chosen looks of the Clock and Weather widgets (not as one-row strips).
+    if (!line && w.opt > 0 && (w.kind == WidgetKind::Clock || w.kind == WidgetKind::Weather)) {
+        const Time& t = ctx.time();
+        bool small = r.w < 120 || r.h < 90;
+        Rect body = in;
+        if (!small && !(w.kind == WidgetKind::Clock && w.opt != 2)) {  // a caption, except on the analog face and date
+            int ch = drawCaption(c, in, d.label.c_str());
+            body = Rect(in.x, in.y + ch, in.w, in.h - ch);
+        }
+        if (w.kind == WidgetKind::Clock) {
+            if (w.opt == 1) clockAnalog(c, in, t);
+            else if (w.opt == 2) { TextBuf<64> words; timeInWords(t, words); wrappedBig(c, body, words.c_str()); }
+            else clockDate(c, in, t);
+        } else {
+            const Forecast& f = weatherNow(t);
+            if (w.opt == 1) weatherHours(c, body, f);
+            else if (w.opt == 2) weatherIcon(c, small ? in : body, f);
+            else weatherWords(c, body, f);
+        }
+        hit(r, d.app);
+        return;
+    }
     bool small = !line && (r.w < 120 || r.h < 90);
     char buf[128];
     const Font& body = bodyFont();
@@ -645,6 +843,29 @@ void WallApp::draw(Canvas& c, Context& ctx) {
     gCol = kInk;
     gFull = false;
 }
+
+bool WallApp::hasDrift() const {
+    const WallRec& w = wall();
+    for (int i = 0; i < w.count; i++) if (w.widgets[i].kind == WidgetKind::Drift) return true;
+    return false;
+}
+
+// Drift widgets move while the Sticky is awake: one small partial refresh every 1.5 s.
+void WallApp::onIdle(Context& ctx) {
+    if (!hasDrift()) return;
+    uint32_t now = ctx.ms();
+    if (now - lastDrift_ < 1500) return;
+    lastDrift_ = now;
+    gDriftFrame++;
+    const WallRec& w = wall();
+    for (int i = 0; i < w.count; i++)
+        if (w.widgets[i].kind == WidgetKind::Drift) {
+            const Widget& x = w.widgets[i];
+            ctx.invalidate(wallCell(x.col, x.row, x.w, x.h, w.full), "drift widget frame");
+        }
+}
+
+int WallApp::partialsBeforeFull() const { return hasDrift() ? 200 : 0; }
 
 void WallApp::onMinute(Context& ctx) {
     const WallRec& w = wall();
