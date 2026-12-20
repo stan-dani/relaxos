@@ -12,6 +12,10 @@
 
 namespace relax {
 
+// A Drift scene colour cycled inside `r` (the Wall's Drift widget). `frame` turns the palette,
+// `slow` steps every 10 minutes.
+void drawDriftWidget(Canvas& c, const Rect& r, int scene, int frame, int slow, const Time& t);
+
 class DriftApp : public App {
 public:
     const char* name() const override { return "Drift"; }

@@ -259,11 +259,11 @@ int fallsGrey(int x, int y) {
 }
 
 // One pixel of the map: the still picture, dithered, or a palette entry where something cycles.
-uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
+uint8_t cell(int scene, int x, int y, int slow, const Time& t, int ix, int iy) {
     switch (scene) {
         case 1: {  // Rain
             int g = rainGrey(x, y);
-            bool bg = !ink(x, y, g);
+            bool bg = !ink(ix, iy, g);
             int fx = x + y / 4;
             if (y >= 70 && y < 700 && fx % 24 < 3) {
                 int col = fx / 24;
@@ -280,7 +280,7 @@ uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
         }
         case 2: {  // Snow
             int g = snowGrey(x, y);
-            bool bg = !ink(x, y, g);
+            bool bg = !ink(ix, iy, g);
             float hill = 470 + ridgeAt(kSnowHill, x) * 40;
             if (y >= 60 && y < hill - 4) {
                 // tracks 26 px apart, leaning: x moves 1 px for every 5 down (some 1 for 8)
@@ -296,7 +296,7 @@ uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
         }
         case 3: {  // Night
             int g = nightGrey(x, y);
-            bool bg = !ink(x, y, g);
+            bool bg = !ink(ix, iy, g);
             if (y < kHorizon && y > 60) {
                 int cell = (y / 24) * 40 + x / 24;
                 if (hash(cell * 13 + 5 + slow * 0) > 0.55f) {
@@ -319,7 +319,7 @@ uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
         }
         case 4: {  // Falls
             int g = fallsGrey(x, y);
-            bool bg = !ink(x, y, g);
+            bool bg = !ink(ix, iy, g);
             if (g == 110 && y >= kFallTop && y < kPool) {  // falling water: each column its own phase
                 int col = x / 3;
                 return cyc(wrap(y + (int)((hash(col * 13) + 1) * 200), 48), bg);
@@ -334,7 +334,7 @@ uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
         }
         default: {  // Lake
             int g = lakeGrey(x, y, slow, t);
-            bool bg = !ink(x, y, g);
+            bool bg = !ink(ix, iy, g);
             if (y >= kHorizon && y < 690) {
                 float ph = x * 0.045f + (y - kHorizon) * 0.9f;
                 float gate = sinf_(x * 0.013f + y * 0.2f + slow);
@@ -347,6 +347,70 @@ uint8_t cell(int scene, int x, int y, int slow, const Time& t) {
 
 }  // namespace
 
+// ---- The Drift widget on the Wall: the same scenes, colour cycled the same way ----
+// Its own map (one byte per screen pixel, made once in PSRAM), so the app's map and the gallery's
+// use of the scratch buffer don't clash. Each widget's part of the map is made when its scene,
+// place or size changes (or the scene steps on every 10 minutes); a frame then only turns the
+// palette. The scene is scaled to cover the widget (at least half size, so the rain and the
+// water stay visible) and cut around where it moves.
+extern "C" void* pz_alloc(int bytes);
+namespace {
+uint8_t* gWidgetMap = nullptr;
+struct Built { Rect r; int scene = -1, slow = -1; };
+Built gBuilt[8];
+const int kFocus[kScenes][2] = {{240, 540}, {240, 560}, {240, 400}, {320, 400}, {240, 420}};
+}
+
+void drawDriftWidget(Canvas& c, const Rect& r, int scene, int frame, int slow, const Time& t) {
+    if (scene < 0 || scene >= kScenes) scene = 0;
+    if (!gWidgetMap) gWidgetMap = (uint8_t*)pz_alloc(kScreenW * kScreenH);
+    if (!gWidgetMap || r.w <= 0 || r.h <= 0) return;
+    int slot = -1, empty = -1;
+    for (int i = 0; i < 8; i++) {
+        if (gBuilt[i].r.x == r.x && gBuilt[i].r.y == r.y && gBuilt[i].r.w == r.w && gBuilt[i].r.h == r.h && gBuilt[i].scene >= 0) slot = i;
+        if (empty < 0 && gBuilt[i].scene < 0) empty = i;
+    }
+    bool build = slot < 0 || gBuilt[slot].scene != scene || gBuilt[slot].slow != slow;
+    if (build) {
+        if (slot < 0) slot = empty >= 0 ? empty : 0;
+        // Anything else built over this place is gone now.
+        for (int i = 0; i < 8; i++)
+            if (i != slot && !gBuilt[i].r.intersect(r).empty()) gBuilt[i].scene = -1;
+        float sc = (float)r.w / kScreenW, sy = (float)r.h / 640;
+        if (sy > sc) sc = sy;
+        if (sc < 0.5f) sc = 0.5f;
+        float vw = r.w / sc, vh = r.h / sc;  // the part of the scene shown
+        float ox = kFocus[scene][0] - vw / 2, oy = kFocus[scene][1] - vh / 2;
+        if (ox > kScreenW - vw) ox = kScreenW - vw;
+        if (ox < 0) ox = 0;
+        if (oy > 700 - vh) oy = 700 - vh;
+        if (oy < 60) oy = 60;
+        for (int y = 0; y < r.h; y++) {
+            int Y = r.y + y;
+            if (Y < 0 || Y >= kScreenH) continue;
+            int syy = (int)(oy + y / sc);
+            for (int x = 0; x < r.w; x++) {
+                int X = r.x + x;
+                if (X < 0 || X >= kScreenW) continue;
+                gWidgetMap[Y * kScreenW + X] = cell(scene, (int)(ox + x / sc), syy, slow, t, X, Y);
+            }
+        }
+        gBuilt[slot].r = r;
+        gBuilt[slot].scene = scene;
+        gBuilt[slot].slow = slow;
+    }
+    bool lit[127];
+    for (int k = 0; k < 127; k++) lit[k] = palOn(scene, k, frame);
+    Rect cl = r.intersect(c.clip());
+    uint8_t* px = c.pixels();
+    for (int y = cl.y; y < cl.bottom(); y++)
+        for (int x = cl.x; x < cl.right(); x++) {
+            uint8_t v = gWidgetMap[y * kScreenW + x];
+            bool white = v < 2 ? v == 1 : (lit[(v - 2) >> 1] || (v & 1) == 1);
+            px[y * c.width() + x] = white ? kPaper : kInk;
+        }
+}
+
 void DriftApp::draw(Canvas& c, Context& ctx) {
     const Time& t = ctx.time();
     Rect r = c.clip();
@@ -357,7 +421,7 @@ void DriftApp::draw(Canvas& c, Context& ctx) {
     bool whole = r.x == 0 && r.y == 0 && r.w == kScreenW && r.h == kScreenH;
     if (whole || mapScene_ != scene_ || mapSlow_ != slow_) {
         for (int y = 0; y < 700; y++)
-            for (int x = 0; x < kScreenW; x++) map[y * kScreenW + x] = cell(scene_, x, y, slow_, t);
+            for (int x = 0; x < kScreenW; x++) map[y * kScreenW + x] = cell(scene_, x, y, slow_, t, x, y);
         mapScene_ = scene_;
         mapSlow_ = slow_;
     }

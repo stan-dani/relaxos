@@ -3,6 +3,7 @@
 // lines, a progress bar or a picture. The style decides the frame, the type and a few special
 // forms (Dials draws numbers as rings, Timeline hangs widgets on a line).
 #include "wall_app.h"
+#include "../drift/drift_app.h"
 #include "../apps.h"
 #include "../ui.h"
 #include "../weather/weather_app.h"
@@ -364,61 +365,8 @@ void ring(Canvas& c, int cx, int cy, int r, float frac, int width) {
 // A small Drift scene for the widget, on black: 0 Lake, 1 Rain, 2 Snow, 3 Night, 4 Falls.
 int gDriftFrame = 0;  // moves the Drift widgets on, like the Drift app (WallApp::onIdle)
 
-void driftScene(Canvas& c, const Rect& r, int scene) {
-    const int f = gDriftFrame;
-    c.fillRoundRect((float)r.x, (float)r.y, (float)r.w, (float)r.h, 6, kInk);
-    Rect cl = r.intersect(c.clip());
-    int horizon = r.y + r.h * 58 / 100;
-    for (int y = cl.y; y < cl.bottom(); y++)
-        for (int x = cl.x; x < cl.right(); x++) {
-            float u = (float)(x - r.x) / r.w;
-            int ridge = r.y + (int)(r.h * (0.38f + 0.12f * __builtin_sinf(u * 9.0f) + 0.06f * __builtin_sinf(u * 23.0f)));
-            bool dots = ((x >> 1) + (y >> 1)) % 2 == 0;
-            switch (scene) {
-                case 1:  // rain: slanted streaks over a grey sky
-                {
-                    int yy = y - r.y - f * 7, xx = x - r.x + 1000 - f * 2;  // falling, a little slanted
-                    if (yy < 0) yy += 7 * 1200;
-                    if (((xx + yy / 3) % 9) < 2 && (yy / 6 + (xx / 9)) % 4 < 2) c.plot(x, y, kPaper);
-                }
-                    break;
-                case 2:  // snow: white field, flakes
-                    if (y > ridge + 6) c.plot(x, y, kPaper);
-                    else {
-                        int yy = y - r.y - f * 3 + 3000;  // flakes drift down slowly, swaying
-                        int xx = x - r.x + 300 + ((yy / 24) % 2 ? (f % 4 < 2 ? 1 : 0) : 0) * 3;
-                        if (((unsigned)(xx / 3 * 73856093) ^ (unsigned)(yy / 3 * 19349663)) % 23 == 0 && xx % 3 == 0 && yy % 3 == 0)
-                            c.fillRect(Rect(x, y, 2, 2), kPaper);
-                    }
-                    break;
-                case 3:  // night: stars, a dark ridge
-                    if (y < ridge && x % 3 == 0 && y % 3 == 0) {
-                        unsigned h = (unsigned)(x * 73856093) ^ (unsigned)(y * 19349663);
-                        if (h % 37 == 0 && (h / 37 + f) % 5 != 0) c.fillRect(Rect(x, y, 2, 2), kPaper);  // some twinkle
-                    }
-                    break;
-                case 4: {  // falls: a white band down the middle, spray at the bottom
-                    int mid = r.x + r.w / 2, half = r.w / 7 + (y - r.y) / 12;
-                    int yy = y - f * 4 + 3000;  // the water runs down
-                    if (x > mid - half && x < mid + half && ((yy >> 1) + (x >> 2)) % 3) c.plot(x, y, kPaper);
-                    else if (y > r.bottom() - r.h / 5 && (((x >> 1) + (y >> 1) + f) % 2 == 0)) c.plot(x, y, kPaper);  // spray
-                    break;
-                }
-                default:  // lake: dotted hills down to the water
-                    if (y > ridge && y < horizon && dots) c.plot(x, y, kPaper);
-                    break;
-            }
-        }
-    if (scene == 0 || scene == 3) c.disc(r.x + r.w * 0.72f, r.y + r.h * 0.24f, r.h * 0.1f + 2, kPaper);
-    if (scene == 3) c.disc(r.x + r.w * 0.72f + r.h * 0.05f, r.y + r.h * 0.22f, r.h * 0.09f + 1, kInk);  // a crescent
-    if (scene == 0 || scene == 3)
-        for (int k = 0; k < 3; k++) {
-            int y = horizon + (k + 1) * (r.bottom() - horizon) / 4;
-            int shift = ((f + k * 2) % 6 - 3) * r.w / 60;  // the ripples sway
-            int x0 = r.x + r.w * (8 + k * 13) / 100 + shift, x1 = x0 + r.w * (30 + k * 7) / 100;
-            if (x1 > r.right() - 6) x1 = r.right() - 6;
-            c.fillRect(Rect(x0, y, x1 - x0, 2), kPaper);
-        }
+void driftScene(Canvas& c, const Rect& r, int scene, const Time& t) {
+    drawDriftWidget(c, r, scene, gDriftFrame, t.hour * 6 + t.minute / 10, t);  // the real scene, colour cycled
 }
 
 // Big words that wrap: the largest text font of the style that fits all of `text` in the box.
@@ -565,7 +513,7 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
     describe(w, ctx, d);
     // Photos and Drift fill the whole widget, edge to edge, at any size (a frame around in Boxes and Bento).
     if ((d.photo || d.scene) && (w.kind == WidgetKind::Photos || w.kind == WidgetKind::Drift)) {
-        if (d.scene) driftScene(c, r, d.item);
+        if (d.scene) driftScene(c, r, d.item, ctx.time());
         else drawAppPicture("Photos", d.item, c, ctx, r);
         float rad = gStyle == WallStyle::Bento ? 20.0f : gStyle == WallStyle::Boxes ? 13.0f : 0.0f;
         if (rad > 0) {  // round the corners, then the frame
@@ -658,7 +606,7 @@ void drawWidget(Canvas& c, const Widget& w, Context& ctx) {
             int nameH = small ? 0 : bodyLh;
             Rect pic(in.x, y + 2, in.w, room - nameH - 4);
             if (d.game) { pic.h = room - 2 * bodyLh - 8; }
-            if (d.scene) driftScene(c, pic, d.item);
+            if (d.scene) driftScene(c, pic, d.item, ctx.time());
             else if (pic.w > 8 && pic.h > 8) drawAppPicture(d.photo ? "Photos" : "Games", d.item, c, ctx, pic);
             if (!small) {
                 int by = pic.bottom() + body.ascent + 4;
