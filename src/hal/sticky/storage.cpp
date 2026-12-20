@@ -186,6 +186,7 @@ void wallsJson(String& out, bool withKinds) {
             x["kind"] = widgetInfo(w.kind).id;
             x["col"] = w.col; x["row"] = w.row; x["w"] = w.w; x["h"] = w.h; x["opt"] = w.opt;
             if (w.pick[0]) x["pick"] = w.pick;
+            if (w.speed) x["speed"] = w.speed;
         }
     }
     if (withKinds) {
@@ -241,6 +242,8 @@ bool setWalls(JsonObjectConst o) {
             g.col = (uint8_t)(x["col"] | 0); g.row = (uint8_t)(x["row"] | 0);
             g.w = (uint8_t)(x["w"] | 1); g.h = (uint8_t)(x["h"] | 1); g.opt = (uint8_t)(x["opt"] | 0);
             copyText(g.pick, sizeof g.pick, x["pick"] | "");
+            g.speed = (uint8_t)(x["speed"] | 0);
+            if (g.speed > 2) g.speed = 0;
             if (g.kind == WidgetKind::Reader && g.opt > 0 && !g.pick[0] && g.opt - 1 < library().count())
                 copyText(g.pick, sizeof g.pick, library().key(g.opt - 1));  // older walls: by position
             if (g.col >= kWallCols || g.row >= kWallRows) continue;

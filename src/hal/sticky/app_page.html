@@ -152,7 +152,8 @@ nav.tabs a[aria-current=page]{font-weight:700}nav.tabs a[aria-current=page] span
   <div id="grid" class="grid"></div>
   <div id="selPanel" class="hidden" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
    <div style="display:flex;justify-content:space-between;align-items:center"><b id="selName" style="font-size:17px"></b><button class="btn light" style="min-height:36px" onclick="removeWidget()">Remove</button></div>
-   <div id="pickWrap" class="hidden"><label class="cap" for="pick" id="pickCap" style="display:block;margin:12px 0 8px">Shows</label><select class="field" id="pick" onchange="setPick(+this.value)"></select></div>
+   <div id="pickWrap" class="hidden"><label class="cap" for="pick" id="pickCap" style="display:block;margin:12px 0 8px">Shows</label><select class="field" id="pick" onchange="setPick(+this.value)"></select>
+   <div id="speedWrap" class="hidden"><label class="cap" for="speed" style="display:block;margin:12px 0 8px">Speed</label><select class="field" id="speed" onchange="W().widgets[sel].speed=+this.value;dirtyWall()"><option value="1">Fast, about one frame a second</option><option value="0">Every 1.5 s</option><option value="2">Every 3 s, longest battery</option></select></div></div>
    <div class="cap" style="margin:12px 0 8px">Size</div><div class="sizes" id="sizes"></div>
   </div>
   <div class="cap" style="margin:16px 0 8px">Add a widget</div><div class="addgrid" id="addList"></div>
@@ -310,6 +311,7 @@ function renderGrid(){
  const x=W().widgets[sel];
  $('selPanel').classList.toggle('hidden',!x);
  $('pickWrap').classList.toggle('hidden',!x||!choicesOf(x.kind));
+ $('speedWrap').classList.toggle('hidden',!x||x.kind!='drift');if(x&&x.kind=='drift')$('speed').value=String(x.speed||0);
  if(x&&choicesOf(x.kind)){const c=choicesOf(x.kind),o=optOf(x);$('pickCap').textContent=x.kind=='clock'||x.kind=='weather'?'Look':'Shows';$('pick').innerHTML=`<option value="0">${esc(AUTO[x.kind]||'Automatic')}</option>`+c.map((n,i)=>`<option value="${i+1}"${o==i+1?' selected':''}>${esc(n)}</option>`).join('');if(!o)$('pick').value='0'}
  if(x){$('selName').textContent=kindLabel(x.kind);$('sizes').innerHTML=SIZES.map(([a,b])=>`<button aria-pressed="${x.w==a&&x.h==b}" onclick="setSize(${a},${b})">${a}×${b}</button>`).join('')}
 }

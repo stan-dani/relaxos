@@ -31,7 +31,7 @@ private:
     const WallRec& wall() const;
     int updates() const;
     bool hasDrift() const;
-    uint32_t lastDrift_ = 0;  // the most frequent: 0 never, 1 minute, 2 hour
+  // the most frequent: 0 never, 1 minute, 2 hour
     void move(Context& ctx, int delta);
 };
 

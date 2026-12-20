@@ -37,6 +37,9 @@ struct Widget {
     // Reader: the chosen book's file ("Moby_Dick.epub"); kept by name, as the shelf's order changes
     // when books are added or their real titles are read.
     char pick[32] = {0};
+    // Drift: how fast it moves. 0 every 1.5 s, 1 fast (a new frame as soon as the last is on
+    // screen, about one a second), 2 every 3 s.
+    uint8_t speed = 0;
 };
 
 // How a wall looks. You arrange the widgets; the style changes how every one of them is drawn.

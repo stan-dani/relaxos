@@ -363,10 +363,14 @@ void ring(Canvas& c, int cx, int cy, int r, float frac, int width) {
 }
 
 // A small Drift scene for the widget, on black: 0 Lake, 1 Rain, 2 Snow, 3 Night, 4 Falls.
-int gDriftFrame = 0;  // moves the Drift widgets on, like the Drift app (WallApp::onIdle)
+// Each Drift widget's frame and when it last moved on (WallApp::onIdle), by its place on the wall.
+int gDriftFrame[kMaxWidgets] = {0};
+uint32_t gDriftAt[kMaxWidgets] = {0};
+int gDrawing = 0;  // the widget being drawn
+const uint32_t kDriftMs[3] = {1500, 0, 3000};
 
 void driftScene(Canvas& c, const Rect& r, int scene, const Time& t) {
-    drawDriftWidget(c, r, scene, gDriftFrame, t.hour * 6 + t.minute / 10, t);  // the real scene, colour cycled
+    drawDriftWidget(c, r, scene, gDriftFrame[gDrawing], t.hour * 6 + t.minute / 10, t);  // the real scene, colour cycled
 }
 
 // Big words that wrap: the largest text font of the style that fits all of `text` in the box.
@@ -785,7 +789,7 @@ void WallApp::draw(Canvas& c, Context& ctx) {
         c.textWrapped(bodyFont(), 28, 200, kScreenW - 56, 28,
                       "This wall is empty. Add widgets in the setup app: tap the pill, then open relaxos.local and choose Wall.",
                       kInk);
-    for (int i = 0; i < w.count; i++) drawWidget(c, w.widgets[i], ctx);
+    for (int i = 0; i < w.count; i++) { gDrawing = i; drawWidget(c, w.widgets[i], ctx); }
     if (gStyle == WallStyle::Terminal) invert(c, Rect(0, 0, kScreenW, kScreenH), 0);  // white on black
     gStyle = WallStyle::Boxes;
     gCol = kInk;
@@ -798,25 +802,31 @@ bool WallApp::hasDrift() const {
     return false;
 }
 
-// Drift widgets move while the Sticky is awake: one small partial refresh every 1.5 s.
+// Drift widgets move while the Sticky is awake, each at its own speed: a small partial refresh of
+// just that widget.
 void WallApp::onIdle(Context& ctx) {
-    if (!hasDrift()) return;
     uint32_t now = ctx.ms();
-    if (now - lastDrift_ < 1500) return;
-    lastDrift_ = now;
-    gDriftFrame++;
     const WallRec& w = wall();
-    for (int i = 0; i < w.count; i++)
-        if (w.widgets[i].kind == WidgetKind::Drift) {
-            const Widget& x = w.widgets[i];
-            ctx.invalidate(wallCell(x.col, x.row, x.w, x.h, w.full), "drift widget frame");
-        }
+    for (int i = 0; i < w.count; i++) {
+        const Widget& x = w.widgets[i];
+        if (x.kind != WidgetKind::Drift || now - gDriftAt[i] < kDriftMs[x.speed % 3]) continue;
+        gDriftAt[i] = now;
+        gDriftFrame[i]++;
+        ctx.invalidate(wallCell(x.col, x.row, x.w, x.h, w.full), "drift widget frame");
+    }
 }
 
 int WallApp::idleIn(uint32_t nowMs) const {
-    if (!hasDrift()) return -1;
-    uint32_t since = nowMs - lastDrift_;
-    return since >= 1500 ? 0 : (int)(1500 - since);
+    const WallRec& w = wall();
+    int soonest = -1;
+    for (int i = 0; i < w.count; i++) {
+        const Widget& x = w.widgets[i];
+        if (x.kind != WidgetKind::Drift) continue;
+        uint32_t since = nowMs - gDriftAt[i], every = kDriftMs[x.speed % 3];
+        int in = since >= every ? 0 : (int)(every - since);
+        if (soonest < 0 || in < soonest) soonest = in;
+    }
+    return soonest;
 }
 
 int WallApp::partialsBeforeFull() const { return hasDrift() ? 200 : 0; }
