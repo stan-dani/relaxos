@@ -27,6 +27,9 @@ public:
     virtual const char* title(int book) = 0;
     // What names a book for good (its file); the widgets keep this, not the shelf position.
     virtual const char* key(int book) { return title(book); }
+    // The Reader opened this book: kept (on the Sticky in a file), so the Wall still shows it
+    // after the Sticky has slept.
+    virtual void setReading(int book) { currentBook() = book; }
     int find(const char* k) {
         if (!k || !k[0]) return -1;
         for (int i = 0; i < count(); i++) {

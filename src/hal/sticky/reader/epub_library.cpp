@@ -167,12 +167,27 @@ public:
                 bool m = metaRead_[j]; metaRead_[j] = metaRead_[j - 1]; metaRead_[j - 1] = m;
                 bool g = manga_[j]; manga_[j] = manga_[j - 1]; manga_[j - 1] = g;
             }
+        // The book being read (kept by setReading), as it was before the Sticky slept.
+        currentBook() = -1;
+        File r = store().open(String(kDir) + "/.reading", "r");
+        if (r) {
+            String k = r.readString();
+            r.close();
+            k.trim();
+            for (int i = 0; i < count_; i++) if (names_[i] == k) currentBook() = i;
+        }
     }
     int books() const { return count_; }
     const String& file(int i) const { return names_[i]; }
 
     int count() override { return count_; }
     const char* title(int book) override { return book >= 0 && book < count_ ? titles_[book].c_str() : ""; }
+    void setReading(int book) override {
+        currentBook() = book;
+        if (book < 0 || book >= count_) return;
+        File f = store().open(String(kDir) + "/.reading", "w");  // the book being read, by file
+        if (f) { f.print(names_[book]); f.close(); }
+    }
     const char* key(int book) override { return book >= 0 && book < count_ ? names_[book].c_str() : ""; }
     int sections(int book) override {
         if (!open(book)) return 0;

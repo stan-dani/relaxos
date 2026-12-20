@@ -224,7 +224,7 @@ void describe(const Widget& w, Context& ctx, Content& d) {
             d.label.add("READING");
             if (lib.count() == 0) { d.big.add("No books"); addLine(d, "Add some in the setup app"); break; }
             int b = lib.find(w.pick);  // the chosen book, by its file
-            if (b < 0) b = opt > 0 && opt - 1 < lib.count() && !w.pick[0] ? opt - 1 : currentBook();  // or the one being read
+            if (b < 0) b = opt > 0 && opt - 1 < lib.count() ? opt - 1 : currentBook();  // by its place, or the one being read
             if (b < 0 || b >= lib.count()) b = 0;
             d.item = b;
             if (opt > 0 && b != currentBook()) { d.label.len = 0; d.label.buf[0] = 0; d.label.add("BOOK"); }

@@ -244,8 +244,6 @@ bool setWalls(JsonObjectConst o) {
             copyText(g.pick, sizeof g.pick, x["pick"] | "");
             g.speed = (uint8_t)(x["speed"] | 0);
             if (g.speed > 2) g.speed = 0;
-            if (g.kind == WidgetKind::Reader && g.opt > 0 && !g.pick[0] && g.opt - 1 < library().count())
-                copyText(g.pick, sizeof g.pick, library().key(g.opt - 1));  // older walls: by position
             if (g.col >= kWallCols || g.row >= kWallRows) continue;
             fitWidget(g);
             w.count++;
