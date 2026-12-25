@@ -157,8 +157,8 @@ void System::switchTo(int app) {
 
 void System::handle(const InputEvent& e) {
     lastAction_ = actionName(e.action);
-    if (notice_) {  // the notice takes all input; a tap or button 1 dismisses it
-        if (e.action == Action::Tap || e.action == Action::Select) clearNotice();
+    if (notice_) {  // the notice takes all input; any tap, swipe or button dismisses it
+        if (e.action != Action::None) clearNotice();
         return;
     }
     if (!appCount_) return;

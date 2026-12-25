@@ -46,6 +46,10 @@ bool gFsOk = false, gApOn = false, gServerOn = false, gConnected = false, gTimeS
 RTC_DATA_ATTR int64_t rSleepAtUs = 0;  // the time when deep sleep began
 RTC_DATA_ATTR int64_t rSleptUs = 0;    // time asleep since the last sync
 RTC_DATA_ATTR int32_t rDriftPpm = 0;   // learnt: + = the clock runs slow while asleep
+// The saved Wi-Fi was joined, or its setup network shown, since the battery went in: kept through
+// deep sleep, so a sync wake that cannot join (router off) just waits instead of covering the
+// screen with the setup notice again every 30 minutes.
+RTC_DATA_ATTR bool rJoinedOnce = false;
 int64_t gPredUs = 0, gPredTimer = 0;   // the time at a moment of esp_timer, to judge a sync by
 volatile bool gTimeFresh = false;      // an internet time arrived since Wi-Fi joined
 volatile int32_t gSyncErrMs = 0;
@@ -655,8 +659,11 @@ void startServer() {
     gServerOn = true;
 }
 
+uint32_t gApSince = 0;
+
 void startSetupNetwork(System& system) {
     if (gApOn) return;
+    gApSince = millis();
     WiFi.mode(gSettings.ssid.length() ? WIFI_AP_STA : WIFI_AP);
     WiFi.softAP(kApName);
     gDns.start(53, "*", WiFi.softAPIP());
@@ -793,6 +800,7 @@ void loop(System& system) {
     if (connected && !gConnected) {
         gConnected = true;
         gEverConnected = true;
+        rJoinedOnce = true;
         system.setOnline(true);
         if (gLog) gLog->printf("[net] connected %s\n", WiFi.localIP().toString().c_str());
         char* addr = netAddress();
@@ -842,12 +850,25 @@ void loop(System& system) {
 
     // Could not join.
     if (gRadioOn && !gConnected && millis() - gJoinStarted > kJoinTimeoutMs) {
-        if (!gEverConnected && !gApOn) startSetupNetwork(system);  // never worked since start: help set it up
-        else if (gEverConnected) {                               // worked before: try again later
+        if (!gEverConnected && !rJoinedOnce && !gApOn) { rJoinedOnce = true; startSetupNetwork(system); }  // never worked: help set it up
+        else if (gEverConnected || rJoinedOnce) {                               // worked before: try again later
             system.setOnline(false);
             radioOff();
             if ((int32_t)(gNextSync - millis()) < (int32_t)kSyncRetryMs) gNextSync = millis() + kSyncRetryMs;
         }
+    }
+
+    // The setup network for a saved Wi-Fi that could not be joined (moved house, router off): it
+    // goes away once the notice is closed, or after 10 minutes, unless a phone has joined it; the
+    // Sticky then goes on as normal and tries the saved Wi-Fi again later. (It used to stay on and
+    // keep the Sticky awake.) With no Wi-Fi saved at all it stays, as there is nothing else to do.
+    if (gApOn && gSettings.ssid.length() && WiFi.softAPgetStationNum() == 0 &&
+        (!system.noticeShown() || millis() - gApSince > 10UL * 60000UL)) {
+        if (gLog) gLog->println("[net] setup network closed; trying the saved Wi-Fi again later");
+        stopSetupNetwork(system);
+        radioOff();
+        gEverConnected = true;  // from here on, a failed join just waits and tries again
+        if ((int32_t)(gNextSync - millis()) < (int32_t)kSyncRetryMs) gNextSync = millis() + kSyncRetryMs;
     }
 
     // Nothing to do: Wi-Fi off, so the chip can sleep.
